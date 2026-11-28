@@ -7,6 +7,7 @@ import PoseyCamera
 /// The camera with the silhouette over the person, and the score on top.
 struct DanceScreen: View {
     @ObservedObject var run: DanceRun
+    var target: Int? = nil
     var onQuit: () -> Void
 
     var body: some View {
@@ -29,6 +30,14 @@ struct DanceScreen: View {
 
             if case .countdown(let n) = run.phase {
                 CountdownOverlay(count: n)
+                if let target {
+                    Text("Beat \(target.formatted(.number))")
+                        .font(PoseyTheme.displayFont(size: PoseyTheme.titleSize))
+                        .foregroundStyle(PoseyTheme.ink)
+                        .shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius, y: PoseyTheme.videoShadowY)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 120)
+                }
             }
             if run.cameraDenied {
                 Text("Allow the camera in Settings to dance.")

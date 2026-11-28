@@ -8,6 +8,14 @@ import SwiftUI
 /// the rating word treatment, radii and spacing, a moves lane along the bottom, and the
 /// Results, board and challenge card layouts.
 /// Posey has no face: the mascot is the pink silhouette itself (eyes were dropped).
+///
+/// HOW POSEY IS DRAWN (decided by Peter, 28 Nov): a puppet, not a cut-out of the dancer.
+/// Vision's body-pose joints from the video drive body parts (head, torso, upper and lower
+/// arms, mitten hands, thighs, shins, feet) drawn as tapered capsules between joints.
+/// All parts are drawn into ONE mask, lightly blurred and thresholded so the joins round
+/// off, and the fill, edge and shading are applied once to that united shape. The same
+/// rig, frozen, makes the moves-lane pictograms. Hair and clothes are deliberately lost.
+/// The body's proportions are the "B Mascot" set below (chosen by Peter).
 /// Still placeholder (marked "placeholder" below): type and HUD sizes, the soft shadow
 /// on the score and combo, durations, the moves lane's sizes.
 public enum PoseyTheme {
@@ -16,14 +24,64 @@ public enum PoseyTheme {
 
     /// Posey pink. The silhouette's fill and edge, and the app's accent.
     public static let silhouette = Color(hex: 0xFF4F8B)
-    /// Fill opacity over live camera video.
-    public static let silhouetteOpacity: Double = 0.55
+    /// Fill opacity over live camera video (the body's gradient is drawn at this opacity).
+    public static let silhouetteOpacity: Double = 0.70
     /// A solid edge in `silhouette` at full opacity. No glow.
     public static let silhouetteEdgeWidth: CGFloat = 2
     /// On a Miss the fill dims to this, then returns to `silhouetteOpacity`.
     public static let silhouetteMissOpacity: Double = 0.30
     /// Fill opacity at the peak of a Perfect or Good flash (the fill takes the rating colour).
     public static let silhouetteFlashOpacity: Double = 0.80
+
+    // MARK: Posey's body, "B Mascot" — decided (as shown on the design page)
+    // Every size is a fraction of the dancer's shoulder width (left shoulder joint to right
+    // shoulder joint), so Posey scales with the person. A part is a tapered capsule between
+    // two joints: a circle of the first radius at one joint, a circle of the second at the
+    // other, and the straight sides joining them.
+    //   Torso: chest (midpoint of the shoulders, moved down 0.2) to pelvis, bodyChest → bodyWaist.
+    //   Shoulder bar and hip bar: shoulder to shoulder at bodyShoulder; hip to hip at 0.9 × bodyHip.
+    //   Arms: shoulder → elbow (bodyShoulder → bodyElbow), elbow → wrist (bodyElbow → bodyWrist),
+    //         then a mitten: a circle of bodyHand, centred 0.55 × bodyHand past the wrist.
+    //   Legs: hip → knee (bodyHip → bodyKnee), knee → ankle (bodyKnee → bodyAnkle), then a shoe:
+    //         a capsule of bodyFootRadius from the ankle, bodyFootLength outward (left foot left).
+    //         Hips, knees and ankles are each moved outward by bodyLegSpread × 0.6, 0.8 and 1.0.
+    //   Head: a circle of bodyHead centred on the head joint, raised by bodyHeadLift; neck bodyNeck.
+    // Draw every part white into one mask, blur by bodyFillet and threshold at 50%, then finish.
+
+    public static let bodyHead: CGFloat = 0.60
+    public static let bodyHeadLift: CGFloat = 0.105
+    public static let bodyNeck: CGFloat = 0.175
+    public static let bodyChest: CGFloat = 0.45
+    public static let bodyWaist: CGFloat = 0.40
+    public static let bodyShoulder: CGFloat = 0.25
+    public static let bodyElbow: CGFloat = 0.2125
+    public static let bodyWrist: CGFloat = 0.1875
+    public static let bodyHand: CGFloat = 0.25
+    public static let bodyHip: CGFloat = 0.2875
+    public static let bodyKnee: CGFloat = 0.2375
+    public static let bodyAnkle: CGFloat = 0.20
+    public static let bodyFootLength: CGFloat = 0.35
+    public static let bodyFootRadius: CGFloat = 0.2125
+    public static let bodyLegSpread: CGFloat = 0.125
+    /// Blur radius before the threshold that rounds the joins into one shape.
+    public static let bodyFillet: CGFloat = 0.05
+
+    // Finish, applied once to the united shape.
+    /// Fill: a vertical gradient from the top of the head to the feet, at `silhouetteOpacity`.
+    public static let bodyGradientTop = Color(hex: 0xFFB3CC)
+    public static let bodyGradientBottom = Color(hex: 0xE5246B)
+    /// Inner shade: this colour, strongest at the edge and fading inward over about
+    /// 0.125 of shoulder width.
+    public static let bodyShade = Color(hex: 0xB3154F)
+    public static let bodyShadeOpacity: Double = 0.38
+    /// A thin near-white line just inside the pink edge (`silhouetteEdgeWidth` outside it).
+    public static let bodyRim = Color(hex: 0xFFF1F5)
+    public static let bodyRimOpacity: Double = 0.90
+    public static let bodyRimWidth: CGFloat = 1.5
+    // On Perfect and Good the fill and the outer edge take the rating colour at
+    // `silhouetteFlashOpacity` and the shade is hidden; the rim stays. On Miss the gradient
+    // drops to `silhouetteMissOpacity`. Moves-lane pictograms are the same body in solid
+    // `silhouette` pink with no finish.
 
     // MARK: Ratings — decided
     // The word always shows with the colour, so colour is never the only signal.
@@ -164,6 +222,11 @@ public enum PoseyTheme {
     public static let endCardBeatSize: CGFloat = 132
     public static let endCardCodeSize: CGFloat = 64
     public static let endCardMargin: CGFloat = 72
+
+    // MARK: App icon — decided
+    // AppIcon-1024.png beside this file: Posey from the chest up, arms raised, white on
+    // solid `silhouette` pink, no lettering. 1024 x 1024, square corners, no transparency.
+    // The wordmark is not chosen yet.
 
     // MARK: Shape and spacing — decided (progress height is placeholder)
 

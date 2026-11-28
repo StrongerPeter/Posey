@@ -12,6 +12,7 @@ struct PoseyApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
+                .onOpenURL { model.open($0) }
                 .preferredColorScheme(.dark)
         }
     }
@@ -20,6 +21,7 @@ struct PoseyApp: App {
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @State private var sharing = false
+    @State private var shareCard: UIImage?
 
     var body: some View {
         GeometryReader { geo in
@@ -42,30 +44,30 @@ struct RootView: View {
             LearningScreen(progress: model.learnProgress, pose: nil)
         case .dancing:
             if let run = model.run {
-                DanceScreen(run: run, onQuit: { model.backToPick() })
+                DanceScreen(run: run, target: model.target, onQuit: { model.backToPick() })
             }
-        case .results:
+        case .end:
             if let summary = model.summary {
-                ResultsScreen(summary: summary, bestPose: model.bestPose, worstPose: model.worstPose, board: model.board,
-                              onCue: { SoundBoard.shared.play(cue: $0) },
-                              onChallenge: { model.stage = .challenge },
-                              onAgain: { model.startDance() },
-                              onPickAnother: { model.backToPick() })
-            }
-        case .challenge:
-            ChallengeScreen(score: model.summary?.total ?? 0, code: model.code, pose: model.bestPose, videoURL: model.takeURL, friends: model.friends,
-                            onShare: { sharing = true },
+                EndSequence(summary: summary, bestPose: model.bestPose, board: model.board,
+                            code: model.code, link: model.link, takeReady: model.takeReady,
+                            onCue: { cue in
+                                SoundBoard.shared.play(cue: cue)
+                                if cue == .cardShown { model.closeTake() }
+                            },
+                            onShare: { card in shareCard = card; sharing = true },
                             onBoard: { model.stage = .board },
-                            onDone: { model.stage = .results })
+                            onAgain: { model.startDance() },
+                            onPickAnother: { model.backToPick() })
+            }
         case .board:
-            BoardScreen(rows: model.board, onAgain: { model.startDance() }, onDone: { model.backToPick() })
+            BoardScreen(rows: model.board, onAgain: { model.startDance() }, onDone: { model.stage = .end })
         }
     }
 
     private var shareItems: [Any] {
-        let score = (model.summary?.total ?? 0).formatted(.number)
-        var items: [Any] = ["Beat \(score) on Posey. Dance code \(model.code)"]
-        if let url = model.takeURL { items.insert(url, at: 0) }
+        var items: [Any] = []
+        if let url = model.takeURL { items.append(url) } else if let shareCard { items.append(shareCard) }
+        items.append(model.link)
         return items
     }
 }

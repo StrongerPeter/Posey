@@ -53,13 +53,13 @@ final class SoundBoard {
         }
     }
 
-    func play(cue: UnveilCue) {
+    func play(cue: EndCue) {
         switch cue {
         case .roll: play(Sound.roll)
         case .slam: play(Sound.slam)
-        case .rankStep: play(Sound.rank)
-        case .top: play(Sound.top)
-        case .settle: break
+        case .podiumStep: play(Sound.rank)
+        case .podiumTop: play(Sound.top)
+        case .cardShown, .settle: break
         }
     }
 }

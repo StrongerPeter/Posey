@@ -32,7 +32,7 @@ final class DanceRun: ObservableObject {
     @Published private(set) var cameraDenied = false
     private(set) var summary: ScoreSummary?
     private(set) var takeURL: URL?
-    var onFinished: ((ScoreSummary, URL?) -> Void)?
+    var onFinished: ((ScoreSummary) -> Void)?
 
     /// The dance ends when the dancer leaves the frame, not when the file ends.
     let endTime: Double
@@ -136,15 +136,21 @@ final class DanceRun: ObservableObject {
         summary = result
         score = result.total
         Task { [weak self] in
-            guard let self else { return }
-            // Hold a beat so the last rating is in the recording.
+            // Hold a beat on the last rating before the end sequence takes over. The recording keeps running.
             try? await Task.sleep(nanoseconds: 600_000_000)
-            var url: URL?
-            if self.recording { url = try? await self.recorder.stop() }
-            self.takeURL = url
+            guard let self else { return }
             self.camera.stop()
-            self.onFinished?(result, url)
+            self.onFinished?(result)
         }
+    }
+
+    /// Stops the take recording (it runs on through the end sequence) and returns the movie.
+    func finishRecording() async -> URL? {
+        guard recording else { return nil }
+        recording = false
+        let url = try? await recorder.stop()
+        takeURL = url
+        return url
     }
 
     func cancel() {

@@ -6,7 +6,7 @@ import PoseyScreens
 
 @MainActor
 final class AppModel: ObservableObject {
-    enum Stage { case pick, learning, dancing, results, challenge, board }
+    enum Stage { case pick, learning, dancing, end, board }
 
     @Published var stage: Stage = .pick
     @Published var items: [DanceItem] = []
@@ -14,6 +14,9 @@ final class AppModel: ObservableObject {
     @Published var run: DanceRun?
     @Published var summary: ScoreSummary?
     @Published var takeURL: URL?
+    @Published var takeReady = false
+    /// Set when the app was opened from a friend's link: the score to beat.
+    @Published var target: Int?
     @Published var errorText: String?
     @Published var recordTakes = true
 
@@ -88,10 +91,11 @@ final class AppModel: ObservableObject {
         run?.cancel()
         let run = DanceRun(dance: dance, moves: moves, screenAspect: screenAspect)
         run.liveAspect = screenAspect
-        run.onFinished = { [weak self] summary, url in
+        run.onFinished = { [weak self] summary in
             self?.summary = summary
-            self?.takeURL = url
-            self?.stage = .results
+            self?.takeURL = nil
+            self?.takeReady = false
+            self?.stage = .end
         }
         self.run = run
         stage = .dancing
@@ -103,6 +107,31 @@ final class AppModel: ObservableObject {
         run?.cancel()
         run = nil
         stage = .pick
+    }
+
+    /// The end sequence's share card is on screen: close the recording so it can be shared.
+    func closeTake() {
+        guard !takeReady, let run else { takeReady = true; return }
+        Task { [weak self] in
+            // Let the finished card sit in the video for a moment.
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            let url = await run.finishRecording()
+            self?.takeURL = url
+            self?.takeReady = true
+        }
+    }
+
+    /// The link on the share card: opens Posey on this dance with a score to beat.
+    var link: URL {
+        URL(string: "posey://d/\(code)?beat=\(summary?.total ?? 0)")!
+    }
+
+    /// Opened from a link: remember the score to beat and start the dance.
+    func open(_ url: URL) {
+        guard url.scheme == "posey" else { return }
+        let beat = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "beat" })?.value.flatMap(Int.init)
+        target = beat
+        if let sample = items.first { pick(sample) }
     }
 
     var bestPose: PoseFrame? { summary?.bestMove.flatMap { dance?.timeline.frame(at: $0.time) } }
@@ -117,6 +146,8 @@ final class AppModel: ObservableObject {
     ]
 
     var board: [BoardRow] {
-        friends + [BoardRow(id: "you", name: "You", score: summary?.total ?? 0, isYou: true)]
+        var rows = friends
+        if let target { rows.append(BoardRow(id: "challenger", name: "Challenger", score: target, isYou: false)) }
+        return rows + [BoardRow(id: "you", name: "You", score: summary?.total ?? 0, isYou: true)]
     }
 }

@@ -26,8 +26,15 @@ targets:
         product: PoseyCamera
       - package: PoseyCore
         product: PoseyScreens
+    info:
+      path: Posey/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: app.posey.demo
+            CFBundleURLSchemes: [posey]
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: app.posey.demo
         DEVELOPMENT_TEAM: 9M89GGRHJ4
         CODE_SIGN_STYLE: Automatic

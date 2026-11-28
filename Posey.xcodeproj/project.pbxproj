@@ -28,6 +28,7 @@
 		A2B5658BA4B9ED1E3322F607 /* combo12.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 30FE242068049FD39F8D2680 /* combo12.m4a */; };
 		A2F960B147BCA73E2B0015AF /* rank.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 9079EA8D6767F4FB5C3717F9 /* rank.m4a */; };
 		A7380B532471DF3A9172D04A /* combo8.m4a in Resources */ = {isa = PBXBuildFile; fileRef = ABADF64C114848437C20D015 /* combo8.m4a */; };
+		BC680967EE7FB8B9EE4941A7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 976053F22B4A9B7A9F258DDD /* Assets.xcassets */; };
 		C3D4550C63BE2FFEBB8E6071 /* SoundBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5385AFEFE40BAA5193D20A6 /* SoundBoard.swift */; };
 		D97829161D6A7D6BA1E84C56 /* PoseyScreens in Frameworks */ = {isa = PBXBuildFile; productRef = 4104EC59D41DB852D1948F54 /* PoseyScreens */; };
 		E00EF1A5E15E672C4EC4F8A0 /* roll.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 2FBEDC3C4C3F8E5DFD371C8F /* roll.m4a */; };
@@ -51,6 +52,7 @@
 		854C716B45EED2560E4383A7 /* PoseyCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PoseyCore; path = Packages/PoseyCore; sourceTree = SOURCE_ROOT; };
 		9079EA8D6767F4FB5C3717F9 /* rank.m4a */ = {isa = PBXFileReference; path = rank.m4a; sourceTree = "<group>"; };
 		916BC9309E7368B7470FCBDF /* DanceRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanceRun.swift; sourceTree = "<group>"; };
+		976053F22B4A9B7A9F258DDD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A5385AFEFE40BAA5193D20A6 /* SoundBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundBoard.swift; sourceTree = "<group>"; };
 		AA287A7ABFA36893777ED16C /* PoseyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseyApp.swift; sourceTree = "<group>"; };
 		ABADF64C114848437C20D015 /* combo8.m4a */ = {isa = PBXFileReference; path = combo8.m4a; sourceTree = "<group>"; };
@@ -60,6 +62,7 @@
 		C54F7095072C9E19159EE8E4 /* perfect.m4a */ = {isa = PBXFileReference; path = perfect.m4a; sourceTree = "<group>"; };
 		C58EA75592C43138D02787C0 /* friend-3.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "friend-3.jpg"; sourceTree = "<group>"; };
 		D8420C70962F27D8D713536B /* friend-4.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "friend-4.jpg"; sourceTree = "<group>"; };
+		DD5656BF433BC39CD1610973 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DFE2ED1A83FD69548323CE41 /* DanceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanceScreen.swift; sourceTree = "<group>"; };
 		F3ADB089879EA15D42995D73 /* slam.m4a */ = {isa = PBXFileReference; path = slam.m4a; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -134,6 +137,7 @@
 		7EE3E5FFE43AECCF75560D00 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				976053F22B4A9B7A9F258DDD /* Assets.xcassets */,
 				6E2955EBA4437F33C6F904AC /* demo-dance.mp4 */,
 				203E5D1AEB554D6BC416D08C /* Friends */,
 				53B7C40816F4EC429BE95E92 /* Sounds */,
@@ -161,6 +165,7 @@
 		FD44F8FBF7F8B1DABAF82B5B /* Posey */ = {
 			isa = PBXGroup;
 			children = (
+				DD5656BF433BC39CD1610973 /* Info.plist */,
 				7103DC71A24C7F98A5D59935 /* App */,
 				7EE3E5FFE43AECCF75560D00 /* Resources */,
 			);
@@ -237,6 +242,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BC680967EE7FB8B9EE4941A7 /* Assets.xcassets in Resources */,
 				A2B5658BA4B9ED1E3322F607 /* combo12.m4a in Resources */,
 				F8826EFE6D980611F7299CED /* combo4.m4a in Resources */,
 				A7380B532471DF3A9172D04A /* combo8.m4a in Resources */,
@@ -340,6 +346,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 9M89GGRHJ4;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Posey/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Posey;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Posey uses the camera to see your moves and score your dance.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Posey records sound with your dance video.";
@@ -430,6 +437,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 9M89GGRHJ4;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Posey/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Posey;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Posey uses the camera to see your moves and score your dance.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Posey records sound with your dance video.";
