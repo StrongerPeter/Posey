@@ -84,7 +84,7 @@ struct RootView: View {
             if let summary = model.summary {
                 EndSequence(summary: summary, bestPose: bestPose, board: model.board, youImage: UIImage(named: "you.jpg"),
                             code: model.code, link: model.link, takeReady: model.takeReady,
-                            clipURL: model.clipURL, clipPose: { model.clipPose($0) },
+                            clipURL: clipURL, clipPose: { clipPose($0) },
                             screenAspect: model.screenAspect, isPro: model.isPro, sharing: sharing,
                             onCue: { cue in
                                 SoundBoard.shared.play(cue: cue)
@@ -101,6 +101,24 @@ struct RootView: View {
         case .board:
             BoardScreen(rows: model.board, onAgain: { model.startDance() }, onDone: { model.stage = .end })
         }
+    }
+
+    /// The player's clean clip. In Debug a real take can stand in for it (the simulator has no camera).
+    private var clipURL: URL? {
+        #if DEBUG
+        return DebugClip.url ?? model.clipURL
+        #else
+        return model.clipURL
+        #endif
+    }
+
+    private func clipPose(_ seconds: Double) -> (PoseFrame, PoseFit)? {
+        #if DEBUG
+        if DebugClip.url != nil, let timeline = DebugClip.timeline {
+            return (timeline.frame(at: seconds), DanceRun.restingFit(videoAspect: timeline.aspect, screenAspect: model.screenAspect))
+        }
+        #endif
+        return model.clipPose(seconds)
     }
 
     /// The paywall's hero. In Debug, with no dance learned (the simulator cannot run Vision), the bundled polka video.
@@ -167,8 +185,11 @@ extension AppModel {
 /// cannot run in the simulator). Used by `-poseyPaywall`, and by the end sequence when no dance has been learned.
 enum DebugHero {
     static let url = Bundle.main.url(forResource: "trend-polka", withExtension: "mp4")
-    static let timeline: PoseTimeline? = {
-        let file = URL(fileURLWithPath: "/Users/pgill1/Developer/Codex/posey/Spike/out-davfa3/timeline.json")
+    static let timeline: PoseTimeline? = load("/Users/pgill1/Developer/Codex/posey/Spike/out-davfa3/timeline.json")
+
+    /// A pose timeline written by the Spike tool on the Mac.
+    static func load(_ path: String) -> PoseTimeline? {
+        let file = URL(fileURLWithPath: path)
         guard let data = try? Data(contentsOf: file),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let fps = root["fps"] as? Double, let raw = root["frames"] as? [[String: Any]] else { return nil }
@@ -185,9 +206,21 @@ enum DebugHero {
         }
         guard let last = frames.last else { return nil }
         return PoseTimeline(duration: last.time, frameRate: fps, aspect: width / height, frames: frames)
-    }()
+    }
 
     static func pose(_ seconds: Double) -> PoseFrame? { timeline?.frame(at: seconds) }
+}
+
+/// Debug only: stands in for the player's own clean clip in the simulator, which has no camera.
+/// `-poseyClip <movie> -poseyClipPoses <timeline.json>`: a real clean take and the player's own poses in it.
+enum DebugClip {
+    private static func value(_ name: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+    static let url: URL? = value("-poseyClip").map { URL(fileURLWithPath: $0) }
+    static let timeline: PoseTimeline? = value("-poseyClipPoses").flatMap { DebugHero.load($0) }
 }
 
 /// Debug only: `-poseyPaywall` opens the paywall on its own, with the bundled dance as the hero.
