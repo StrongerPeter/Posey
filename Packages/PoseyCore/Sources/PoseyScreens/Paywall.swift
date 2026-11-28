@@ -862,7 +862,7 @@ private struct ProMoment: View {
             let t = context.date.timeIntervalSince(start)
             let land = 0.3
             let k = min(1, max(0, (t - land) / 0.32))
-            PoseyTheme.ground.opacity(0.72 * min(1, t / 0.3))
+            PoseyTheme.ground.opacity(0.96 * min(1, t / 0.3))
                 .ignoresSafeArea()
                 // Overlays, so the 900 pt burst never widens the layout.
                 .overlay {
