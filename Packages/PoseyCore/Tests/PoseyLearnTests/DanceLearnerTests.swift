@@ -90,6 +90,53 @@ final class DanceLearnerTests: XCTestCase {
         XCTAssertEqual(cached.silhouette?.frameRate, sil.frameRate)
     }
 
+    func testOnFrameReports() async throws {
+        guard FileManager.default.fileExists(atPath: Self.demo.path) else { throw XCTSkip("demo clip missing") }
+        await DanceLearner.warmUp()
+        for silhouette in [false, true] {
+            var t0 = Date()
+            _ = try await DanceLearner().learn(videoURL: Self.demo, silhouette: silhouette) { _ in }
+            let plain = Date().timeIntervalSince(t0)
+            let box = FrameBox()
+            t0 = Date()
+            let dance = try await DanceLearner().learn(videoURL: Self.demo, silhouette: silhouette, progress: { _ in }) { box.add($0) }
+            let watched = Date().timeIntervalSince(t0)
+            let frames = box.frames
+            print(String(format: "LEARN onFrame silhouette=%@: %d reports, %.2f s with vs %.2f s without (%+.1f%%), image %dx%d",
+                         "\(silhouette)", frames.count, watched, plain, 100 * (watched / plain - 1),
+                         frames.first?.image?.width ?? 0, frames.first?.image?.height ?? 0))
+            XCTAssertLessThan(watched, plain * 1.15 + 0.3)
+            XCTAssertGreaterThanOrEqual(frames.count, Int(watched * 6))
+            XCTAssertLessThanOrEqual(frames.count, Int(watched * 13) + 2)
+            XCTAssertEqual(frames.last?.index, dance.timeline.frames.count - 1, "last frame always reported")
+            XCTAssertEqual(frames.first?.count ?? 0, 450, accuracy: 3)
+            XCTAssertEqual(frames.map(\.index), frames.map(\.index).sorted())
+            for f in frames {
+                let img = try XCTUnwrap(f.image)
+                XCTAssertGreaterThan(img.height, img.width, "upright portrait")
+                XCTAssertEqual(max(img.width, img.height), 320, accuracy: 2)
+                XCTAssertEqual(f.pose, dance.timeline.frames[f.index])
+            }
+            let withNose = frames.filter { $0.pose.seen(.nose) != nil && $0.pose.seen(.leftShoulder) != nil }
+            XCTAssertGreaterThan(withNose.count, frames.count / 2)
+            XCTAssertTrue(withNose.allSatisfy { $0.pose.seen(.nose)!.y < $0.pose.seen(.leftShoulder)!.y })
+            if silhouette, let f = frames.first(where: { $0.index >= 150 }) { try Self.writeJPEG(f.image!, "learn-onframe.jpg") }
+        }
+    }
+
+    func testPoseOnlyCacheEntry() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("posey-cache-\(UUID().uuidString).bin")
+        try Data((0..<200_000).map { _ in UInt8.random(in: 0...255) }).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let tl = PoseTimeline(duration: 1, frameRate: 30, aspect: 0.5625,
+                              frames: [PoseFrame(time: 0, joints: [.nose: JointPoint(x: 0.5, y: 0.2, confidence: 0.9)]), PoseFrame(time: 1.0 / 30, joints: [:])])
+        LearnCache.store(LearnedDance(videoURL: file, timeline: tl, silhouette: nil))
+        let back = try XCTUnwrap(DanceLearner().cached(for: file))
+        XCTAssertEqual(back.timeline.frames, tl.frames)
+        XCTAssertNil(back.silhouette)
+        XCTAssertEqual(back.videoURL, file)
+    }
+
     func testCacheMissForUnknownFile() {
         XCTAssertNil(DanceLearner().cached(for: URL(fileURLWithPath: "/nonexistent/clip.mp4")))
     }
@@ -123,6 +170,19 @@ final class DanceLearnerTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    final class FrameBox: @unchecked Sendable {
+        private let lock = NSLock(); private var list: [LearnFrame] = []
+        func add(_ f: LearnFrame) { lock.lock(); list.append(f); lock.unlock() }
+        var frames: [LearnFrame] { lock.lock(); defer { lock.unlock() }; return list }
+    }
+
+    static func writeJPEG(_ image: CGImage, _ name: String) throws {
+        let url = outDir.appendingPathComponent(name)
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+    }
 
     final class Counter: @unchecked Sendable {
         private let lock = NSLock(); private var n = 0

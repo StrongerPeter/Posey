@@ -27,9 +27,15 @@ enum LearnCache {
         return "v\(version)-\(size)-\(String(hash, radix: 16))"
     }
 
+    /// Writes the timeline, and the masks when there are some. A pose-only learn keeps any masks already stored
+    /// for the same file (same video, so they still match).
     static func store(_ dance: LearnedDance) {
-        guard let sil = dance.silhouette, let dir = directory, let key = key(for: dance.videoURL) else { return }
-        guard let json = try? JSONEncoder().encode(dance.timeline) else { return }
+        guard let dir = directory, let key = key(for: dance.videoURL),
+              let json = try? JSONEncoder().encode(dance.timeline) else { return }
+        guard let sil = dance.silhouette else {
+            try? json.write(to: dir.appendingPathComponent("\(key).json"), options: .atomic)
+            return
+        }
         var blob = Data()
         for v in [sil.width, sil.height, sil.frames.count] { withUnsafeBytes(of: Int64(v).littleEndian) { blob.append(contentsOf: $0) } }
         withUnsafeBytes(of: sil.frameRate.bitPattern.littleEndian) { blob.append(contentsOf: $0) }
@@ -43,16 +49,20 @@ enum LearnCache {
     static func load(_ url: URL) -> LearnedDance? {
         guard let dir = directory, let key = key(for: url),
               let json = try? Data(contentsOf: dir.appendingPathComponent("\(key).json")),
-              let timeline = try? JSONDecoder().decode(PoseTimeline.self, from: json),
-              let blob = try? Data(contentsOf: dir.appendingPathComponent("\(key).masks")), blob.count >= 32
+              let timeline = try? JSONDecoder().decode(PoseTimeline.self, from: json)
         else { return nil }
+        let silhouette = masks(dir.appendingPathComponent("\(key).masks"), frameCount: timeline.frames.count)
+        return LearnedDance(videoURL: url, timeline: timeline, silhouette: silhouette)
+    }
+
+    static func masks(_ file: URL, frameCount: Int) -> SilhouetteMasks? {
+        guard let blob = try? Data(contentsOf: file), blob.count >= 32 else { return nil }
         func int(_ i: Int) -> Int { Int(Int64(littleEndian: blob.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: i * 8, as: Int64.self) })) }
         let w = int(0), h = int(1), n = int(2)
         let fps = Double(bitPattern: UInt64(littleEndian: blob.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 24, as: UInt64.self) }))
         let size = w * h
-        guard w > 0, h > 0, n == timeline.frames.count, blob.count == 32 + size * n else { return nil }
+        guard w > 0, h > 0, n == frameCount, blob.count == 32 + size * n else { return nil }
         let frames = (0..<n).map { i in blob.subdata(in: (32 + i * size)..<(32 + (i + 1) * size)) }
-        return LearnedDance(videoURL: url, timeline: timeline,
-                            silhouette: SilhouetteMasks(width: w, height: h, frameRate: fps, frames: frames))
+        return SilhouetteMasks(width: w, height: h, frameRate: fps, frames: frames)
     }
 }

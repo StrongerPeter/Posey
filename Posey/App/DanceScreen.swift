@@ -13,6 +13,12 @@ struct DanceScreen: View {
 
     private var isPractice: Bool { run.practice != nil }
 
+    // Posey's entrance: grows out of the person on 3, bounces on 2 and 1.
+    @State private var entrance: CGFloat = 0.2
+    @State private var entranceOpacity: Double = 0
+    @State private var showGo = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         ZStack {
             CameraPreview(camera: run.camera)
@@ -31,6 +37,8 @@ struct DanceScreen: View {
                         EmptyView()
                     } else {
                     silhouette(pose: pose, lit: lit, weak: weak)
+                        .scaleEffect(entrance, anchor: chest(of: pose))
+                        .opacity(entranceOpacity)
                         .ignoresSafeArea()
                     if isPractice {
                         PracticeBar(lastEvent: run.lastEvent, onDone: onQuit)
@@ -55,7 +63,7 @@ struct DanceScreen: View {
 
             switch run.phase {
             case .framing(let ready):
-                FramingOverlay(ready: ready, hint: "Step back so I can see your arms")
+                FramingOverlay(ready: ready, hint: "Step into Posey")
             case .countdown(let n):
                 CountdownOverlay(count: n)
                 if let target {
@@ -67,7 +75,7 @@ struct DanceScreen: View {
                         .padding(.top, 120)
                 }
             default:
-                EmptyView()
+                if showGo { CountdownOverlay(count: 0) }
             }
             if run.cameraDenied {
                 Text("Allow the camera in Settings to dance.")
@@ -89,8 +97,41 @@ struct DanceScreen: View {
             .opacity(run.phase == .dancing ? 0 : 1)
             .accessibilityLabel("Close")
         }
+        .onChange(of: run.phase) { _, phase in
+            switch phase {
+            case .countdown(3):
+                if reduceMotion {
+                    entrance = 1
+                    withAnimation(.easeOut(duration: 0.3)) { entranceOpacity = 1 }
+                } else {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.62)) { entrance = 1 }
+                    withAnimation(.easeOut(duration: 0.25)) { entranceOpacity = 1 }
+                }
+            case .countdown:
+                guard !reduceMotion else { break }
+                withAnimation(.easeOut(duration: 0.09)) { entrance = 1.04 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                    withAnimation(.easeIn(duration: 0.09)) { entrance = 1 }
+                }
+            case .dancing:
+                entrance = 1; entranceOpacity = 1
+                showGo = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    withAnimation(.easeOut(duration: 0.15)) { showGo = false }
+                }
+            default:
+                break
+            }
+        }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+    }
+
+    /// Where the person's chest is on screen, as a unit point: Posey grows from there.
+    private func chest(of pose: PoseFrame) -> UnitPoint {
+        guard let l = pose.seen(.leftShoulder), let r = pose.seen(.rightShoulder) else { return .center }
+        let a = run.fit.apply(l), b = run.fit.apply(r)
+        return UnitPoint(x: min(1, max(0, (a.x + b.x) / 2)), y: min(1, max(0, (a.y + b.y) / 2 + 0.03)))
     }
 
     private func lane(at t: Double) -> [LaneMove] {

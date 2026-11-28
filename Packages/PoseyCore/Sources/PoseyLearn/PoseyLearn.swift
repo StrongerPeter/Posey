@@ -2,6 +2,7 @@
 // Turns a saved dance video into a pose timeline and one silhouette mask per frame.
 import AVFoundation
 import CoreGraphics
+import CoreImage
 import CoreVideo
 import Foundation
 import ImageIO
@@ -9,6 +10,18 @@ import PoseyCore
 import Vision
 
 public enum LearnError: Error { case noVideoTrack, cannotRead, noBodyFound }
+
+/// What the learner is looking at right now, for the learning screen.
+public struct LearnFrame: @unchecked Sendable {
+    /// Frame number, from 0.
+    public let index: Int
+    /// Estimated total frames (duration x frame rate, rounded).
+    public let count: Int
+    /// The frame's pose exactly as stored in the timeline (top-left origin, upright).
+    public let pose: PoseFrame
+    /// A small upright copy of the video frame (longest side about 320 px), matching `pose`.
+    public let image: CGImage?
+}
 
 public final class DanceLearner {
     /// Size of each silhouette mask is the Vision mask divided by this (384x512 -> 192x256).
@@ -26,7 +39,10 @@ public final class DanceLearner {
 
     /// Reads the whole video once. `progress` is called with 0...1 (on any thread; at most about 20 times a second).
     /// `silhouette: false` skips segmentation.
-    public func learn(videoURL: URL, silhouette: Bool = true, progress: @escaping @Sendable (Double) -> Void) async throws -> LearnedDance {
+    /// `onFrame`, when set, is called at most about 12 times a second (wall clock) and always for the last frame,
+    /// on whatever thread is running. Thumbnails are only made for the frames reported.
+    public func learn(videoURL: URL, silhouette: Bool = true, progress: @escaping @Sendable (Double) -> Void,
+                      onFrame: (@Sendable (LearnFrame) -> Void)? = nil) async throws -> LearnedDance {
         let asset = AVURLAsset(url: videoURL)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw LearnError.noVideoTrack }
         let naturalSize = try await track.load(.naturalSize)
@@ -62,6 +78,16 @@ public final class DanceLearner {
         var bodies = 0
         var lastProgress = 0.0
         let expected = max(1.0, duration * (nominalFPS > 0 ? nominalFPS : 30))
+        let estimatedCount = Int(expected.rounded())
+        var lastReport = -Double.infinity
+        var lastReportedIndex = -1
+        var lastPixelBuffer: CVPixelBuffer? = nil
+        func report(_ index: Int, _ buffer: CVPixelBuffer) {
+            guard let onFrame else { return }
+            lastReport = CFAbsoluteTimeGetCurrent(); lastReportedIndex = index
+            onFrame(LearnFrame(index: index, count: max(estimatedCount, index + 1), pose: frames[index],
+                               image: Self.thumbnail(buffer, orientation: orientation)))
+        }
         progress(0)
 
         do {
@@ -95,6 +121,11 @@ public final class DanceLearner {
                 masks.append(try cleaner!.clean(mask, hasBody: hasBody))
             }
 
+            if onFrame != nil {
+                lastPixelBuffer = pixelBuffer
+                if CFAbsoluteTimeGetCurrent() - lastReport >= 1.0 / 12 { report(frames.count - 1, pixelBuffer) }
+            }
+
             let p = min(1, Double(frames.count) / expected)
             if p - lastProgress >= 0.01 { lastProgress = p; progress(p) }
         }
@@ -104,6 +135,7 @@ public final class DanceLearner {
             throw error
         }
         if Task.isCancelled { throw CancellationError() }
+        if let lastPixelBuffer, lastReportedIndex != frames.count - 1 { report(frames.count - 1, lastPixelBuffer) }
         guard reader.status == .completed, !frames.isEmpty else { throw LearnError.cannotRead }
         if Double(bodies) < Self.minBodyShare * Double(frames.count) { throw LearnError.noBodyFound }
         progress(1)
@@ -112,14 +144,28 @@ public final class DanceLearner {
         let timeline = PoseTimeline(duration: duration, frameRate: frameRate, aspect: aspect, frames: frames)
         let sil = silhouette ? SilhouetteMasks(width: maskW, height: maskH, frameRate: frameRate, frames: masks) : nil
         let dance = LearnedDance(videoURL: videoURL, timeline: timeline, silhouette: sil)
-        if sil != nil { LearnCache.store(dance) }
+        LearnCache.store(dance)
         return dance
+    }
+
+    // MARK: Thumbnails
+
+    static let ciContext = CIContext(options: [.cacheIntermediates: false])
+    static let thumbnailSide: CGFloat = 320
+
+    /// A small upright copy of a video frame, oriented the same way Vision analysed it.
+    static func thumbnail(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> CGImage? {
+        let image = CIImage(cvPixelBuffer: buffer).oriented(orientation)
+        let extent = image.extent
+        let scale = thumbnailSide / max(extent.width, extent.height)
+        let small = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return ciContext.createCGImage(small, from: small.extent.integral)
     }
 
     // MARK: Cache
 
-    /// A dance learned earlier from the same video file (same size and same first/last 64 KB), with its silhouette,
-    /// read from Caches. Synchronous and fast (tens of ms for a 15 s clip). Nil if never learned or unreadable.
+    /// A dance learned earlier from the same video file (same size and same first/last 64 KB), read from Caches.
+    /// Its silhouette is nil if the video was only ever learned with `silhouette: false`. Synchronous and fast (tens of ms for a 15 s clip). Nil if never learned or unreadable.
     public func cached(for videoURL: URL) -> LearnedDance? { LearnCache.load(videoURL) }
 
     // MARK: Warm-up

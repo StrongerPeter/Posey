@@ -13,6 +13,9 @@ final class AppModel: ObservableObject {
     /// The trending grid. Bundled example dances; the creator names and play counts are placeholders.
     @Published var trending: [TrendingDance] = []
     @Published var learnProgress: Double = 0
+    /// The video frame Vision is reading right now, for the learning screen.
+    @Published var learnFrame: LearnFrame?
+    private(set) var learnAspect: Double = 9.0 / 16.0
     @Published var run: DanceRun?
     @Published var summary: ScoreSummary?
     @Published var takeURL: URL?
@@ -37,8 +40,15 @@ final class AppModel: ObservableObject {
     var screenAspect: Double = 9.0 / 19.5
 
     init() {
-        if let url = Bundle.main.url(forResource: "demo-dance", withExtension: "mp4") {
-            trending = [TrendingDance(item: DanceItem(id: "sample", title: "Original New York", url: url, isSample: false), creator: "@example", plays: "2.1M plays")]
+        // Bundled example dances for the trending grid. Creator handles are the ones on the videos' own watermarks.
+        let bundled: [(file: String, title: String, creator: String)] = [
+            ("trend-polka", "Polka dot bounce", "@victoriajaimes"),
+            ("demo-dance", "Original New York", "@tiktok"),
+            ("trend-shirt", "Mirror check", "@jtroj_"),
+        ]
+        trending = bundled.compactMap { entry in
+            guard let url = Bundle.main.url(forResource: entry.file, withExtension: "mp4") else { return nil }
+            return TrendingDance(item: DanceItem(id: entry.file, title: entry.title, url: url, isSample: false), creator: entry.creator, plays: "on TikTok")
         }
         Task.detached(priority: .utility) { await DanceLearner.warmUp() }
     }
@@ -69,15 +79,21 @@ final class AppModel: ObservableObject {
             return
         }
         learnProgress = 0
+        learnFrame = nil
         stage = .learning
         let learner = self.learner
         let url = item.url
         learnTask = Task { [weak self] in
             let result: Result<LearnedDance, Error> = await Task.detached(priority: .userInitiated) {
                 do {
-                    return .success(try await learner.learn(videoURL: url, silhouette: false) { p in
+                    return .success(try await learner.learn(videoURL: url, silhouette: false, progress: { p in
                         Task { @MainActor [weak self] in self?.learnProgress = p }
-                    })
+                    }, onFrame: { frame in
+                        Task { @MainActor [weak self] in
+                            self?.learnFrame = frame
+                            if let image = frame.image, image.height > 0 { self?.learnAspect = Double(image.width) / Double(image.height) }
+                        }
+                    }))
                 } catch { return .failure(error) }
             }.value
             guard let self, !Task.isCancelled else { return }

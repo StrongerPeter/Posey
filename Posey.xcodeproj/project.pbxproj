@@ -29,7 +29,9 @@
 		A2F960B147BCA73E2B0015AF /* rank.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 9079EA8D6767F4FB5C3717F9 /* rank.m4a */; };
 		A7380B532471DF3A9172D04A /* combo8.m4a in Resources */ = {isa = PBXBuildFile; fileRef = ABADF64C114848437C20D015 /* combo8.m4a */; };
 		BC680967EE7FB8B9EE4941A7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 976053F22B4A9B7A9F258DDD /* Assets.xcassets */; };
+		BCAEE7C170DD78FDFEC18AFF /* trend-shirt.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 3B7F7C6FB5ECFBBEA408C196 /* trend-shirt.mp4 */; };
 		C3D4550C63BE2FFEBB8E6071 /* SoundBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5385AFEFE40BAA5193D20A6 /* SoundBoard.swift */; };
+		C539CFC7114F865A4EF4EEDA /* trend-polka.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 615BA5BA77507657726429B7 /* trend-polka.mp4 */; };
 		D97829161D6A7D6BA1E84C56 /* PoseyScreens in Frameworks */ = {isa = PBXBuildFile; productRef = 4104EC59D41DB852D1948F54 /* PoseyScreens */; };
 		E00EF1A5E15E672C4EC4F8A0 /* roll.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 2FBEDC3C4C3F8E5DFD371C8F /* roll.m4a */; };
 		E5E4FC5127F853DFFC216052 /* friend-3.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C58EA75592C43138D02787C0 /* friend-3.jpg */; };
@@ -44,9 +46,11 @@
 		2A405C80088CEBC5B768E653 /* count.m4a */ = {isa = PBXFileReference; path = count.m4a; sourceTree = "<group>"; };
 		2FBEDC3C4C3F8E5DFD371C8F /* roll.m4a */ = {isa = PBXFileReference; path = roll.m4a; sourceTree = "<group>"; };
 		30FE242068049FD39F8D2680 /* combo12.m4a */ = {isa = PBXFileReference; path = combo12.m4a; sourceTree = "<group>"; };
+		3B7F7C6FB5ECFBBEA408C196 /* trend-shirt.mp4 */ = {isa = PBXFileReference; path = "trend-shirt.mp4"; sourceTree = "<group>"; };
 		47F16157114D9926F66B3779 /* friend-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "friend-1.jpg"; sourceTree = "<group>"; };
 		4B5763F0D824A7E1271F3D70 /* Posey.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Posey.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5CD8CE4387A66DC38CAE2C74 /* top.m4a */ = {isa = PBXFileReference; path = top.m4a; sourceTree = "<group>"; };
+		615BA5BA77507657726429B7 /* trend-polka.mp4 */ = {isa = PBXFileReference; path = "trend-polka.mp4"; sourceTree = "<group>"; };
 		6D55F861B94940932DF45CA3 /* miss.m4a */ = {isa = PBXFileReference; path = miss.m4a; sourceTree = "<group>"; };
 		6E2955EBA4437F33C6F904AC /* demo-dance.mp4 */ = {isa = PBXFileReference; path = "demo-dance.mp4"; sourceTree = "<group>"; };
 		854C716B45EED2560E4383A7 /* PoseyCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PoseyCore; path = Packages/PoseyCore; sourceTree = SOURCE_ROOT; };
@@ -139,6 +143,8 @@
 			children = (
 				976053F22B4A9B7A9F258DDD /* Assets.xcassets */,
 				6E2955EBA4437F33C6F904AC /* demo-dance.mp4 */,
+				615BA5BA77507657726429B7 /* trend-polka.mp4 */,
+				3B7F7C6FB5ECFBBEA408C196 /* trend-shirt.mp4 */,
 				203E5D1AEB554D6BC416D08C /* Friends */,
 				53B7C40816F4EC429BE95E92 /* Sounds */,
 			);
@@ -260,6 +266,8 @@
 				E00EF1A5E15E672C4EC4F8A0 /* roll.m4a in Resources */,
 				1D06CFDD0B3BE82B72821790 /* slam.m4a in Resources */,
 				6F1EC74B02C3D54C98E28C4C /* top.m4a in Resources */,
+				C539CFC7114F865A4EF4EEDA /* trend-polka.mp4 in Resources */,
+				BCAEE7C170DD78FDFEC18AFF /* trend-shirt.mp4 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

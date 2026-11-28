@@ -50,7 +50,8 @@ struct RootView: View {
                 .simultaneousGesture(LongPressGesture(minimumDuration: 1.5).onEnded { _ in model.showSampleEnd() })
                 #endif
         case .learning:
-            LearningScreen(progress: model.learnProgress, pose: nil)
+            LearningScreen(progress: model.learnProgress, pose: model.learnFrame?.pose, frame: model.learnFrame?.image,
+                           frameIndex: model.learnFrame?.index ?? 0, frameCount: model.learnFrame?.count ?? 0, aspect: model.learnAspect)
         case .dancing:
             if let run = model.run {
                 DanceScreen(run: run, target: model.target, onQuit: { model.quitDance() })

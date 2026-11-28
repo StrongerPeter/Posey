@@ -77,6 +77,19 @@ public struct FramingOverlay: View {
                     .position(x: frame.midX, y: frame.midY)
                     .shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius, x: 0, y: PoseyTheme.videoShadowY)
 
+                // Posey waits in the frame, breathing; turns mint and fades out when ready.
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: ready || reduceMotion)) { context in
+                    let t = context.date.timeIntervalSinceReferenceDate
+                    let breath = reduceMotion || ready ? 1 : 1 + 0.015 * (1 - cos(2 * .pi * t / 1.6))
+                    FittedFigure(pose: PoseySamples.waistUpPoses[1], tint: ready ? PoseyTheme.perfect : PoseyTheme.silhouette,
+                                 opacity: PoseyTheme.silhouetteMissOpacity, framing: .steady)
+                        .frame(width: frame.width, height: frame.height * 0.7)
+                        .scaleEffect(breath)
+                }
+                .position(x: frame.midX, y: frame.midY)
+                .opacity(ready ? 0 : 1)
+                .animation(.easeOut(duration: 0.25), value: ready)
+
                 Text(ready ? "Got you" : hint)
                     .font(ready ? PoseyTheme.displayFont(size: PoseyTheme.titleSize)
                                 : PoseyTheme.bodyFont(size: PoseyTheme.titleSize * 0.8, weight: .bold))
@@ -89,7 +102,7 @@ public struct FramingOverlay: View {
                     .shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius * 2)
                     .contentTransition(.opacity)
                     .frame(width: frame.width)
-                    .position(x: frame.midX, y: frame.minY + frame.height / 6)
+                    .position(x: frame.midX, y: frame.maxY - frame.height / 6)
             }
             .animation(reduceMotion ? .easeOut(duration: PoseyTheme.standard) : .spring(response: 0.4, dampingFraction: 0.6), value: ready)
         }

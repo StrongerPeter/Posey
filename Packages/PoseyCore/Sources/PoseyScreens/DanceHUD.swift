@@ -29,6 +29,8 @@ public struct DanceHUD: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shownScore: Double = 0
+    @State private var appearedAt: Date?
+    @State private var entranceDone = false
 
     public init(score: Int, combo: Int, lastEvent: ScoreEvent?, progress: Double, lane: [LaneMove], secondsPerGap: Double) {
         self.score = score; self.combo = combo; self.lastEvent = lastEvent
@@ -48,6 +50,13 @@ public struct DanceHUD: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .onAppear { shownScore = Double(score) }
+        .task {
+            // First appearance only: the hit frame draws in and the pictograms slide in from the right.
+            guard appearedAt == nil else { return }
+            appearedAt = Date()
+            try? await Task.sleep(for: .seconds(0.9))
+            entranceDone = true
+        }
         .onChange(of: score) { _, new in
             if reduceMotion { shownScore = Double(new) } else {
                 withAnimation(.easeOut(duration: PoseyTheme.standard)) { shownScore = Double(new) }
@@ -79,22 +88,29 @@ public struct DanceHUD: View {
 
     private var laneBand: some View {
         VStack(spacing: PoseyTheme.unit) {
-            GeometryReader { proxy in
-                let hitX = PoseyTheme.margin + PoseyTheme.hitFrameWidth / 2
-                let midY = proxy.size.height / 2
-                ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
-                        .strokeBorder(PoseyTheme.hitFrame, lineWidth: PoseyTheme.hitFrameLine)
-                        .frame(width: PoseyTheme.hitFrameWidth,
-                               height: min(proxy.size.height - PoseyTheme.unit, PoseyTheme.pictogramHeight + PoseyTheme.unit))
-                        .position(x: hitX, y: midY)
-                    ForEach(lane) { move in
-                        if let place = place(move, hitX: hitX, width: proxy.size.width) {
-                            LanePictogram(move: move)
-                                .frame(width: PoseyTheme.pictogramWidth, height: PoseyTheme.pictogramHeight)
-                                .scaleEffect(place.scale)
-                                .opacity(place.opacity)
-                                .position(x: place.x, y: midY)
+            TimelineView(.animation(minimumInterval: nil, paused: entranceDone)) { context in
+                let e = appearedAt.map { context.date.timeIntervalSince($0) } ?? 0
+                GeometryReader { proxy in
+                    let hitX = PoseyTheme.margin + PoseyTheme.hitFrameWidth / 2
+                    let midY = proxy.size.height / 2
+                    let draw = reduceMotion ? 1 : Ease.out(min(1, max(0, e / 0.3)))
+                    ZStack(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
+                            .inset(by: PoseyTheme.hitFrameLine / 2)
+                            .trim(from: 0, to: draw)
+                            .stroke(PoseyTheme.hitFrame, style: StrokeStyle(lineWidth: PoseyTheme.hitFrameLine, lineCap: .round))
+                            .frame(width: PoseyTheme.hitFrameWidth,
+                                   height: min(proxy.size.height - PoseyTheme.unit, PoseyTheme.pictogramHeight + PoseyTheme.unit))
+                            .position(x: hitX, y: midY)
+                        ForEach(Array(lane.enumerated()), id: \.element.id) { i, move in
+                            if let place = place(move, hitX: hitX, width: proxy.size.width) {
+                                let enter = entrance(e, index: i)
+                                LanePictogram(move: move)
+                                    .frame(width: PoseyTheme.pictogramWidth, height: PoseyTheme.pictogramHeight)
+                                    .scaleEffect(place.scale)
+                                    .opacity(place.opacity * (reduceMotion ? min(1, e / 0.3) : 1))
+                                    .position(x: place.x + (1 - enter) * (proxy.size.width + PoseyTheme.pictogramWidth - place.x), y: midY)
+                            }
                         }
                     }
                 }
@@ -116,6 +132,13 @@ public struct DanceHUD: View {
         .padding(.top, PoseyTheme.unit / 2)
         .background(PoseyTheme.laneFill.ignoresSafeArea(edges: .bottom))
         .accessibilityHidden(true)
+    }
+
+    /// 0 off the right edge, 1 landed. A spring per pictogram, 0.06 s apart; an offset on top of the travel.
+    private func entrance(_ e: Double, index: Int) -> CGFloat {
+        if reduceMotion || entranceDone { return 1 }
+        let p = min(1, max(0, (e - 0.06 * Double(min(index, 5))) / 0.32))
+        return CGFloat(Ease.back(p))
     }
 
     private func place(_ move: LaneMove, hitX: CGFloat, width: CGFloat) -> (x: CGFloat, scale: CGFloat, opacity: Double)? {

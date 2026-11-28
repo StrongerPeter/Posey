@@ -1,0 +1,13 @@
+naturalSize (576.0, 1024.0) fps 30.0 preferredTransform CGAffineTransform(a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0) identity=true
+frame 50 pose 9ms bal 16ms acc 50ms
+frame 100 pose 8ms bal 14ms acc 48ms
+frame 150 pose 6ms bal 14ms acc 46ms
+frame 200 pose 7ms bal 15ms acc 46ms
+frame 250 pose 8ms bal 22ms acc 52ms
+frame 300 pose 3ms bal 20ms acc 55ms
+frame 350 pose 6ms bal 13ms acc 48ms
+frame 400 pose 5ms bal 16ms acc 53ms
+frame 450 pose 3ms bal 14ms acc 45ms
+frame 500 pose 3ms bal 14ms acc 47ms
+reader status 2 frames 524
+mask sizes balanced [384, 512] accurate [1512, 2016]
