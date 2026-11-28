@@ -10,18 +10,24 @@
 		33FC15C148DA86D49ED3025A /* PoseyLearn in Frameworks */ = {isa = PBXBuildFile; productRef = A1293EE71A6611E40D7F24D8 /* PoseyLearn */; };
 		38C6ED10AE62260B507CE4C1 /* PoseyScore in Frameworks */ = {isa = PBXBuildFile; productRef = 68B7ED923F25CE2E8586838A /* PoseyScore */; };
 		3C5C9E556C595B31C2C26E22 /* PoseyCore in Frameworks */ = {isa = PBXBuildFile; productRef = B461958B54FBE78931FD6337 /* PoseyCore */; };
+		6F02B845D10B71633C24C8AD /* DanceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFE2ED1A83FD69548323CE41 /* DanceScreen.swift */; };
 		7DFAC6DC9C0F7EC56A443F10 /* PoseyDesign in Frameworks */ = {isa = PBXBuildFile; productRef = D5765A24031A5D00AAE50434 /* PoseyDesign */; };
+		954A5315D8F673259311B481 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8149996F1F7CC4C2B5A4F8 /* AppModel.swift */; };
 		965CD9AD10034FBA68B4A276 /* PoseyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA287A7ABFA36893777ED16C /* PoseyApp.swift */; };
 		9B69458549F13EA700943862 /* PoseyCamera in Frameworks */ = {isa = PBXBuildFile; productRef = A2C87FB1CA95EC4CA37F8B86 /* PoseyCamera */; };
 		D97829161D6A7D6BA1E84C56 /* PoseyScreens in Frameworks */ = {isa = PBXBuildFile; productRef = 4104EC59D41DB852D1948F54 /* PoseyScreens */; };
+		EA621288F5BE9B69935EBA3F /* DanceRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 916BC9309E7368B7470FCBDF /* DanceRun.swift */; };
 		FFACFC3642C8B91F4C0DCB49 /* demo-dance.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 6E2955EBA4437F33C6F904AC /* demo-dance.mp4 */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0B8149996F1F7CC4C2B5A4F8 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		4B5763F0D824A7E1271F3D70 /* Posey.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Posey.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6E2955EBA4437F33C6F904AC /* demo-dance.mp4 */ = {isa = PBXFileReference; path = "demo-dance.mp4"; sourceTree = "<group>"; };
 		854C716B45EED2560E4383A7 /* PoseyCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PoseyCore; path = Packages/PoseyCore; sourceTree = SOURCE_ROOT; };
+		916BC9309E7368B7470FCBDF /* DanceRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanceRun.swift; sourceTree = "<group>"; };
 		AA287A7ABFA36893777ED16C /* PoseyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseyApp.swift; sourceTree = "<group>"; };
+		DFE2ED1A83FD69548323CE41 /* DanceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanceScreen.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -52,6 +58,9 @@
 		7103DC71A24C7F98A5D59935 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				0B8149996F1F7CC4C2B5A4F8 /* AppModel.swift */,
+				916BC9309E7368B7470FCBDF /* DanceRun.swift */,
+				DFE2ED1A83FD69548323CE41 /* DanceScreen.swift */,
 				AA287A7ABFA36893777ED16C /* PoseyApp.swift */,
 			);
 			path = App;
@@ -172,6 +181,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				954A5315D8F673259311B481 /* AppModel.swift in Sources */,
+				EA621288F5BE9B69935EBA3F /* DanceRun.swift in Sources */,
+				6F02B845D10B71633C24C8AD /* DanceScreen.swift in Sources */,
 				965CD9AD10034FBA68B4A276 /* PoseyApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

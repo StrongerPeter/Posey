@@ -40,7 +40,10 @@ final class DanceRun: ObservableObject {
     init(dance: LearnedDance, moves: [Move], screenAspect: Double) {
         self.dance = dance
         self.moves = moves
-        self.scorer = DanceScorer(timeline: dance.timeline, moves: moves)
+        var config = ScoringConfig()
+        config.liveAspect = screenAspect
+        self.scorer = DanceScorer(timeline: dance.timeline, moves: moves, config: config)
+        self.liveAspect = screenAspect
         self.player = AVPlayer(url: dance.videoURL)
         let lastBody = dance.timeline.frames.last(where: { $0.seen(.leftShoulder) != nil && $0.seen(.rightShoulder) != nil })?.time
         self.endTime = min(dance.timeline.duration, (lastBody ?? dance.timeline.duration) + 0.3)

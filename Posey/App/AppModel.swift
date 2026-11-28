@@ -50,20 +50,33 @@ final class AppModel: ObservableObject {
             startDance()
             return
         }
+        if let dance = learner.cached(for: item.url) {
+            let moves = MoveFinder.moves(in: dance.timeline)
+            learned[item.url] = (dance, moves)
+            self.dance = dance; self.moves = moves
+            startDance()
+            return
+        }
         learnProgress = 0
         stage = .learning
+        let learner = self.learner
+        let url = item.url
         learnTask = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let dance = try await self.learner.learn(videoURL: item.url, silhouette: true) { p in
-                    Task { @MainActor [weak self] in self?.learnProgress = p }
-                }
-                if Task.isCancelled { return }
+            let result: Result<LearnedDance, Error> = await Task.detached(priority: .userInitiated) {
+                do {
+                    return .success(try await learner.learn(videoURL: url, silhouette: true) { p in
+                        Task { @MainActor [weak self] in self?.learnProgress = p }
+                    })
+                } catch { return .failure(error) }
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            switch result {
+            case .success(let dance):
                 let moves = MoveFinder.moves(in: dance.timeline)
-                self.learned[item.url] = (dance, moves)
+                self.learned[url] = (dance, moves)
                 self.dance = dance; self.moves = moves
                 self.startDance()
-            } catch {
+            case .failure:
                 self.errorText = "Couldn't read a dancer in that video."
                 self.stage = .pick
             }
