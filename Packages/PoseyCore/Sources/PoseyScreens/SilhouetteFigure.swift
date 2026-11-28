@@ -37,7 +37,7 @@ public struct SilhouetteFigure: View {
                 return CGPoint(x: q.x * size.width, y: q.y * size.height)
             }
             guard let geometry else { return }
-            FigureGeometry.draw(geometry, in: context, tint: tint, opacity: opacity, edge: PoseyTheme.silhouetteEdgeWidth)
+            FigureGeometry.drawLive(geometry, in: context, tint: tint, opacity: opacity, edge: PoseyTheme.silhouetteEdgeWidth)
             if !limbGlow.isEmpty { FigureGeometry.drawGlow(geometry, limbGlow, in: context) }
         }
         .allowsHitTesting(false)
@@ -165,7 +165,33 @@ final class MaskImageCache {
     }
 }
 
-// MARK: - The puppet ("B Mascot")
+// MARK: - The puppet ("B Mascot", slimmed after the first phone recordings)
+
+/// Tuning for the puppet, all in shoulder widths or as opacities. Departures from the theme's B Mascot set,
+/// agreed with Peter after the 28 Nov recordings (the body hid the dancer).
+enum PuppetTuning {
+    /// Head radius (theme `bodyHead` is 0.60).
+    static let head: CGFloat = 0.48
+    /// Multipliers on the theme's chest, waist and neck radii.
+    static let chest: CGFloat = 0.8
+    static let waist: CGFloat = 0.8
+    static let neck: CGFloat = 0.85
+    /// Live silhouette fill at the normal opacity (0.70): ghosted head, neck and torso; solid arms and mittens.
+    static let liveBody: Double = 0.22
+    static let liveArms: Double = 0.80
+    /// On a Perfect or Good flash (at `silhouetteFlashOpacity`): the body stays see-through.
+    static let flashBody: Double = 0.40
+    static let flashArms: Double = 0.85
+    /// A clear window for the face at the head's centre, and how soft its edge is.
+    static let faceWindow: CGFloat = 0.42
+    static let faceFeather: CGFloat = 0.12
+    /// Gaps narrower than about twice this are closed before the outline is found (no edge around small holes).
+    static let closing: CGFloat = 0.12
+    /// The lit wrong limb: its own capsule at this opacity, with a tight glow.
+    static let litLimb: Double = 0.9
+    static let litGlowBlur: CGFloat = 0.05
+    static let litGlowOpacity: Double = 0.5
+}
 
 /// Posey's body for one pose: tapered capsules and circles, every size a fraction of shoulder width.
 /// Drawn united (blur + threshold) with the finish applied once.
@@ -180,6 +206,12 @@ struct FigureGeometry {
     var unit: CGFloat
     var neck: CGPoint
     var hasLegs: Bool
+    /// The arms and mittens (drawn solid over the ghosted body), the head's centre, the chest, and whether real
+    /// hips were used.
+    var armParts: [Capsule] = []
+    var head: CGPoint = .zero
+    var chest: CGPoint = .zero
+    var hipsSeen = false
 
     /// Maps a point from the space the geometry was made in to the view.
     struct Transform {
@@ -259,9 +291,9 @@ struct FigureGeometry {
 
         // Head, neck, torso, bars.
         let head = nose.map { move($0, up, T.bodyHeadLift * sw) } ?? move(neck, up, 0.75 * sw)
-        cap(head, T.bodyHead, head, T.bodyHead, .head)
-        cap(neck, T.bodyNeck, head, T.bodyNeck)
-        cap(chest, T.bodyChest, pelvis, T.bodyWaist)
+        cap(head, PuppetTuning.head, head, PuppetTuning.head, .head)
+        cap(neck, T.bodyNeck * PuppetTuning.neck, head, T.bodyNeck * PuppetTuning.neck)
+        cap(chest, T.bodyChest * PuppetTuning.chest, pelvis, T.bodyWaist * PuppetTuning.waist)
         if let ls, let rs { cap(ls, T.bodyShoulder, rs, T.bodyShoulder, .shoulders) }
         else { cap(neck, T.bodyShoulder, ls ?? rs, T.bodyShoulder) }
         let hipL = outward(lh!, 0.6), hipR = outward(rh!, 0.6)
@@ -302,7 +334,9 @@ struct FigureGeometry {
                 cap(ankle, T.bodyFootRadius, toe, T.bodyFootRadius)
             }
         }
-        return FigureGeometry(parts: parts, limbs: limbs, unit: sw, neck: neck, hasLegs: hasLegs)
+        let armParts = [Limb.leftUpperArm, .leftForearm, .rightUpperArm, .rightForearm].flatMap { limbs[$0] ?? [] }
+        return FigureGeometry(parts: parts, limbs: limbs, unit: sw, neck: neck, hasLegs: hasLegs,
+                              armParts: armParts, head: head, chest: chest, hipsSeen: hipsSeen)
     }
 
     /// The pose sized into `size`, plus the transform from the pose's aspect space (x * aspect, y) to the view.
@@ -350,8 +384,11 @@ struct FigureGeometry {
         func map(_ c: Capsule) -> Capsule { Capsule(a: t.apply(c.a), ra: c.ra * t.scale, b: t.apply(c.b), rb: c.rb * t.scale) }
         g.parts = parts.map(map)
         g.limbs = limbs.mapValues { $0.map(map) }
+        g.armParts = armParts.map(map)
         g.unit = unit * t.scale
         g.neck = t.apply(neck)
+        g.head = t.apply(head)
+        g.chest = t.apply(chest)
         return g
     }
 
@@ -384,33 +421,124 @@ struct FigureGeometry {
         }
     }
 
-    /// The united shape (blurred by the fillet, thresholded at 50%) in one colour, drawn into `context`.
+    /// The united shape in one colour, drawn into `context`: the parts blurred by the fillet and thresholded at 50%,
+    /// then closed (grown by `closing`, blurred and thresholded high to shrink back) so narrow gaps between an arm
+    /// and the body fill in and the outline is one clean outer contour.
     private func united(_ context: GraphicsContext, grow: CGFloat, colour: Color, blend: GraphicsContext.BlendMode = .normal) {
         var c = context
         c.blendMode = blend
-        c.addFilter(.alphaThreshold(min: 0.5, color: colour))
         let fillet = PoseyTheme.bodyFillet * unit
-        if fillet >= 0.4 { c.addFilter(.blur(radius: fillet)) }
-        c.drawLayer { l in fillParts(l, grow: grow) }
+        let k = PuppetTuning.closing * unit
+        if k >= 1 {
+            // Erode by about k: a blur of k / 1.2 thresholded at 0.88 moves a straight edge in by about k.
+            c.addFilter(.alphaThreshold(min: 0.88, color: colour))
+            c.addFilter(.blur(radius: k / 1.2))
+            c.drawLayer { outer in
+                var inner = outer
+                inner.addFilter(.alphaThreshold(min: 0.5, color: .white))
+                if fillet >= 0.4 { inner.addFilter(.blur(radius: fillet)) }
+                inner.drawLayer { l in fillParts(l, grow: grow + k) }
+            }
+        } else {
+            c.addFilter(.alphaThreshold(min: 0.5, color: colour))
+            if fillet >= 0.4 { c.addFilter(.blur(radius: fillet)) }
+            c.drawLayer { l in fillParts(l, grow: grow) }
+        }
     }
 
-    /// Lights limbs on top of the finished body: a soft glow around each (blurred, about 0.15 of shoulder width),
-    /// then the limb in its colour at full strength, clipped to the united shape. Two layers for all limbs together.
-    static func drawGlow(_ g: FigureGeometry, _ glow: [Limb: Color], in context: GraphicsContext) {
-        let lit = glow.compactMap { limb, colour in g.limbs[limb].map { ($0, colour) } }
-        guard !lit.isEmpty else { return }
-        var halo = context
-        halo.addFilter(.blur(radius: max(1, 0.15 * g.unit)))
-        halo.drawLayer { l in
-            for (caps, colour) in lit { fill(caps, in: l, grow: 0.05 * g.unit, colour: colour) }
-        }
+    /// The live silhouette over video: a ghosted head, neck and torso with a clear face window, solid arms and
+    /// mittens, and the solid edge round the united outline. `opacity` is read relative to the normal 0.70 (or to
+    /// `silhouetteFlashOpacity` on a flash), so the flash and the Miss dim still work.
+    static func drawLive(_ g: FigureGeometry, in context: GraphicsContext, tint: Color, opacity: Double, edge: CGFloat) {
+        guard !g.parts.isEmpty else { return }
+        typealias P = PuppetTuning
+        let pink = tint == PoseyTheme.silhouette
+        let k = pink ? opacity / PoseyTheme.silhouetteOpacity : opacity / PoseyTheme.silhouetteFlashOpacity
+        let bodyA = min(1, (pink ? P.liveBody : P.flashBody) * k)
+        let armA = min(1, (pink ? P.liveArms : P.flashArms) * k)
+        let box = g.bounds(grow: 0).insetBy(dx: -4, dy: -4)
+        let shading: GraphicsContext.Shading = pink
+            ? .linearGradient(Gradient(colors: [PoseyTheme.bodyGradientTop, PoseyTheme.bodyGradientBottom]),
+                              startPoint: CGPoint(x: box.midX, y: box.minY), endPoint: CGPoint(x: box.midX, y: box.maxY))
+            : .color(tint)
+
         context.drawLayer { l in
             g.united(l, grow: 0, colour: .white)
             var pour = l
             pour.blendMode = .sourceIn
-            pour.drawLayer { limbs in
-                for (caps, colour) in lit { fill(caps, in: limbs, grow: 0, colour: colour) }
+            pour.drawLayer { p in
+                var body = p
+                body.opacity = bodyA
+                body.fill(Path(box), with: shading)
+                // The face window: a soft clear ellipse at the head's centre (arms drawn after it stay solid).
+                var face = p
+                face.blendMode = .destinationOut
+                face.addFilter(.blur(radius: max(1, P.faceFeather * g.unit)))
+                let r = P.faceWindow * g.unit
+                face.fill(Path(ellipseIn: CGRect(x: g.head.x - r, y: g.head.y - r * 1.15, width: r * 2, height: r * 2.3)),
+                          with: .color(.white))
+                // Arms over the body: alpha so that body + arms reaches armA.
+                var arms = p
+                arms.opacity = max(0, min(1, (armA - bodyA) / max(0.001, 1 - bodyA)))
+                fill(g.armParts, in: arms, grow: 0, colour: pink ? PoseyTheme.silhouette : tint)
             }
+        }
+
+        if edge > 0 {
+            context.drawLayer { l in
+                g.united(l, grow: edge, colour: tint)
+                g.united(l, grow: 0, colour: .white, blend: .destinationOut)
+            }
+        }
+    }
+
+    /// A moves-lane pictogram: the body in pink at half strength, the arms and mittens in solid `ink` with a thin
+    /// `ground` outline so their positions pop. With no hips seen the figure is cut flat at the waist.
+    static func drawPictogram(_ g: FigureGeometry, in context: GraphicsContext, clipBelow: CGFloat?) {
+        var c = context
+        if let y = clipBelow { c.clip(to: Path(CGRect(x: -1000, y: -1000, width: 4000, height: y + 1000))) }
+        var body = c
+        body.opacity = 0.5
+        g.united(body, grow: 0, colour: PoseyTheme.silhouette)
+        fill(g.armParts, in: c, grow: max(1, 0.06 * g.unit), colour: PoseyTheme.ground)
+        fill(g.armParts, in: c, grow: 0, colour: PoseyTheme.ink)
+    }
+
+    /// The pictogram framed to fill `size`: head to waist when the hips were not seen, the whole body otherwise.
+    /// Returns the geometry and, for a waist-up pose, the y to cut at.
+    static func framedPictogram(_ pose: PoseFrame, in size: CGSize, aspect: Double) -> (geometry: FigureGeometry, cut: CGFloat?)? {
+        let a = CGFloat(aspect)
+        guard let source = make(pose, fallbackUnit: 0.1, map: { CGPoint(x: $0.x * a, y: $0.y) }) else { return nil }
+        var box = source.bounds(grow: 0)
+        var cut: CGFloat?
+        if !source.hipsSeen {
+            let waist = source.chest.y + 0.85 * source.unit
+            cut = waist
+            box = CGRect(x: box.minX, y: box.minY, width: box.width, height: max(0.01, min(box.maxY, waist) - box.minY))
+        }
+        guard box.width > 0, box.height > 0 else { return nil }
+        let pad = min(size.width, size.height) * 0.04
+        let k = min((size.width - pad * 2) / box.width, (size.height - pad * 2) / box.height)
+        let t = Transform(scale: k, origin: CGPoint(x: box.midX, y: box.midY), target: CGPoint(x: size.width / 2, y: size.height / 2))
+        return (source.transformed(t), cut.map { t.apply(CGPoint(x: 0, y: $0)).y })
+    }
+
+    /// Lights limbs on top of the body: exactly the limb's own capsules (no growth) in its colour, with a tight glow
+    /// (a blur of about 0.05 shoulder width at half strength). The capsules are part of the body, so nothing lands
+    /// outside the united shape except that glow.
+    static func drawGlow(_ g: FigureGeometry, _ glow: [Limb: Color], in context: GraphicsContext) {
+        let lit = glow.compactMap { limb, colour in g.limbs[limb].map { ($0, colour) } }
+        guard !lit.isEmpty else { return }
+        var halo = context
+        halo.opacity = PuppetTuning.litGlowOpacity
+        halo.addFilter(.blur(radius: max(1, PuppetTuning.litGlowBlur * g.unit)))
+        halo.drawLayer { l in
+            for (caps, colour) in lit { fill(caps, in: l, grow: 0, colour: colour) }
+        }
+        var limb = context
+        limb.opacity = PuppetTuning.litLimb
+        limb.drawLayer { l in
+            for (caps, colour) in lit { fill(caps, in: l, grow: 0, colour: colour) }
         }
     }
 

@@ -7,6 +7,7 @@ import PoseyDesign
 /// `lastEvent?.moveIndex` changes. Reduce Motion: fade only. A fixed slot, so nothing moves when the word appears.
 struct RatingPop: View {
     var lastEvent: ScoreEvent?
+    var alignment: Alignment = .center
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rating: Rating?
@@ -18,12 +19,12 @@ struct RatingPop: View {
             if let rating {
                 HardShadowText(text: rating.word, font: PoseyTheme.displayFont(size: PoseyTheme.ratingWordSize), colour: rating.colour)
                     .opacity(rating == .miss ? PoseyTheme.missWordOpacity : 1)
-                    .scaleEffect(scale)
+                    .scaleEffect(scale, anchor: alignment == .leading ? .leading : .center)
                     .opacity(opacity)
                     .overVideo()
             }
         }
-        .frame(maxWidth: .infinity, minHeight: PoseyTheme.ratingWordSize * 1.6)
+        .frame(maxWidth: .infinity, minHeight: PoseyTheme.ratingWordSize * 1.6, alignment: alignment)
         .accessibilityHidden(true)
         .task(id: lastEvent?.moveIndex) { await pop() }
     }
@@ -160,10 +161,12 @@ public struct PracticeBar: View {
             }
             .padding(.horizontal, PoseyTheme.margin)
             .padding(.top, PoseyTheme.unit)
-            RatingPop(lastEvent: lastEvent)
-                .padding(.top, PoseyTheme.unit * 2)
-                .allowsHitTesting(false)
             Spacer(minLength: 0)
+            // Just above Done, left-aligned: clear of the corner video at the top right.
+            RatingPop(lastEvent: lastEvent, alignment: .leading)
+                .padding(.horizontal, PoseyTheme.margin)
+                .padding(.bottom, PoseyTheme.unit)
+                .allowsHitTesting(false)
             Button("Done", action: onDone)
                 .buttonStyle(PoseyButtonStyle(.primary))
                 .padding(.horizontal, PoseyTheme.margin)

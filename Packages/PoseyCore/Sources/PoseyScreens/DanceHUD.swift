@@ -18,6 +18,17 @@ public struct LaneMove: Identifiable {
 /// Everything drawn over the camera during a dance except the silhouette: score top-left, combo top-right, the
 /// rating word near the top, and the moves lane along the bottom with the progress line under it.
 /// Transparent apart from the lane band. Lane positions are a pure function of the inputs (no travel animation).
+/// Moves-lane sizes, overriding the theme's placeholder ones after the first phone recordings (the pictograms were
+/// too small to read). Tune here.
+enum Lane {
+    static let cellWidth: CGFloat = 58
+    static let cellHeight: CGFloat = 76
+    static let rowHeight: CGFloat = 92
+    static let gap: CGFloat = 84
+    static let hitWidth: CGFloat = cellWidth * PoseyTheme.pictogramHitScale + 4
+    static let hitHeight: CGFloat = min(rowHeight - 4, cellHeight * PoseyTheme.pictogramHitScale + 4)
+}
+
 public struct DanceHUD: View {
     public var score: Int
     public var combo: Int
@@ -42,9 +53,11 @@ public struct DanceHUD: View {
             topRow
                 .padding(.horizontal, PoseyTheme.margin)
                 .padding(.top, PoseyTheme.unit)
-            RatingPop(lastEvent: lastEvent)
-                .padding(.top, PoseyTheme.unit * 2)
             Spacer(minLength: 0)
+            // Just above the lane, over the hit frame: clear of the corner video at the top right.
+            RatingPop(lastEvent: lastEvent, alignment: .leading)
+                .padding(.leading, PoseyTheme.margin)
+                .padding(.bottom, PoseyTheme.unit)
             laneBand
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,7 +104,7 @@ public struct DanceHUD: View {
             TimelineView(.animation(minimumInterval: nil, paused: entranceDone)) { context in
                 let e = appearedAt.map { context.date.timeIntervalSince($0) } ?? 0
                 GeometryReader { proxy in
-                    let hitX = PoseyTheme.margin + PoseyTheme.hitFrameWidth / 2
+                    let hitX = PoseyTheme.margin + Lane.hitWidth / 2
                     let midY = proxy.size.height / 2
                     let draw = reduceMotion ? 1 : Ease.out(min(1, max(0, e / 0.3)))
                     ZStack(alignment: .topLeading) {
@@ -99,23 +112,23 @@ public struct DanceHUD: View {
                             .inset(by: PoseyTheme.hitFrameLine / 2)
                             .trim(from: 0, to: draw)
                             .stroke(PoseyTheme.hitFrame, style: StrokeStyle(lineWidth: PoseyTheme.hitFrameLine, lineCap: .round))
-                            .frame(width: PoseyTheme.hitFrameWidth,
-                                   height: min(proxy.size.height - PoseyTheme.unit, PoseyTheme.pictogramHeight + PoseyTheme.unit))
+                            .frame(width: Lane.hitWidth, height: Lane.hitHeight)
+                            .background(HitFlash(lastEvent: lastEvent))
                             .position(x: hitX, y: midY)
                         ForEach(Array(lane.enumerated()), id: \.element.id) { i, move in
                             if let place = place(move, hitX: hitX, width: proxy.size.width) {
                                 let enter = entrance(e, index: i)
                                 LanePictogram(move: move)
-                                    .frame(width: PoseyTheme.pictogramWidth, height: PoseyTheme.pictogramHeight)
+                                    .frame(width: Lane.cellWidth, height: Lane.cellHeight)
                                     .scaleEffect(place.scale)
                                     .opacity(place.opacity * (reduceMotion ? min(1, e / 0.3) : 1))
-                                    .position(x: place.x + (1 - enter) * (proxy.size.width + PoseyTheme.pictogramWidth - place.x), y: midY)
+                                    .position(x: place.x + (1 - enter) * (proxy.size.width + Lane.cellWidth - place.x), y: midY)
                             }
                         }
                     }
                 }
             }
-            .frame(height: PoseyTheme.laneHeight)
+            .frame(height: Lane.rowHeight)
             .clipped()
 
             GeometryReader { proxy in
@@ -145,77 +158,62 @@ public struct DanceHUD: View {
         guard secondsPerGap > 0 else { return nil }
         let s = move.secondsUntil
         guard s >= -0.1 else { return nil }
-        let x = hitX + CGFloat(s / secondsPerGap) * PoseyTheme.laneGap
-        guard x - PoseyTheme.pictogramWidth / 2 <= width else { return nil }
+        let x = hitX + CGFloat(s / secondsPerGap) * Lane.gap
+        guard x - Lane.cellWidth / 2 <= width else { return nil }
         // Grows over the last half beat; fades over the 0.1 s after its beat.
         let arriving = s >= 0 ? max(0, min(1, 1 - s / (secondsPerGap * 0.5))) : 1
         let scale = 1 + (PoseyTheme.pictogramHitScale - 1) * CGFloat(arriving)
-        let opacity = s >= 0 ? 1 : max(0, 1 + s / 0.1)
+        // The one arriving in the hit frame is the clearest; the ones queued behind it sit a little back.
+        let opacity = s >= 0 ? 0.75 + 0.25 * arriving : max(0, 1 + s / 0.1)
         return (x, scale, opacity)
     }
 }
 
-/// One pictogram: the move's pose in solid pink, with one or two arrows at the hands that move most.
+/// One pictogram: the move's pose with a half-strength pink body and solid white arms, cut at the waist when the
+/// hips were not seen, framed to fill its cell. (The direction arrows were dropped: they fought the white arms.)
 struct LanePictogram: View {
     var move: LaneMove
 
     var body: some View {
-        // The canvas is larger than the pictogram so arrows can reach past the figure without clipping.
-        let pad = PoseyTheme.pictogramWidth * 0.3
         Canvas { context, size in
-            let inner = CGSize(width: size.width - pad * 2, height: size.height - pad * 2)
-            guard let framed = FigureGeometry.framed(move.pose, in: inner, framing: .bounds, aspect: 9.0 / 16.0, padding: 0.02)
-            else { return }
-            var ctx = context
-            ctx.translateBy(x: pad, y: pad)
-            FigureGeometry.draw(framed.geometry, in: ctx, tint: PoseyTheme.silhouette, opacity: 1, edge: 0, finish: false)
-            for arrow in arrows(transform: framed.transform, unit: framed.geometry.unit / framed.transform.scale) {
-                drawArrow(at: arrow.hand, direction: arrow.dir, width: inner.width, in: ctx)
+            guard let framed = FigureGeometry.framedPictogram(move.pose, in: size, aspect: 9.0 / 16.0) else { return }
+            FigureGeometry.drawPictogram(framed.geometry, in: context, clipBelow: framed.cut)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The hit frame's reaction to a rating: filled with the rating colour at 0.9, fading over `silhouetteFlash`; on a
+/// Perfect also a 2 pt mint ring growing to 1.6 and fading over 0.4 s. Nothing on a Miss.
+struct HitFlash: View {
+    var lastEvent: ScoreEvent?
+    @State private var start: Date?
+    @State private var rating: Rating?
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: start == nil)) { context in
+            let e = start.map { context.date.timeIntervalSince($0) } ?? 99
+            let shape = RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
+            ZStack {
+                if let rating, rating != .miss {
+                    shape.fill(rating.colour).opacity(0.9 * max(0, 1 - e / PoseyTheme.silhouetteFlash))
+                    if rating == .perfect {
+                        shape.stroke(PoseyTheme.perfect, lineWidth: 2)
+                            .scaleEffect(1 + 0.6 * min(1, e / 0.4))
+                            .opacity(max(0, 1 - e / 0.4))
+                    }
+                }
             }
         }
-        .frame(width: PoseyTheme.pictogramWidth + pad * 2, height: PoseyTheme.pictogramHeight + pad * 2)
-    }
-
-    private func arrows(transform t: FigureGeometry.Transform, unit: CGFloat) -> [(hand: CGPoint, dir: CGVector)] {
-        guard let prev = move.previousPose else { return [] }
-        let a: CGFloat = 9.0 / 16.0
-        func pt(_ p: JointPoint) -> CGPoint { CGPoint(x: p.x * a, y: p.y) }
-        var found: [(hand: CGPoint, dir: CGVector, size: CGFloat)] = []
-        for (wrist, elbow) in [(Joint.leftWrist, Joint.leftElbow), (.rightWrist, .rightElbow)] {
-            let pair: (JointPoint, JointPoint)?
-            if let c = move.pose.seen(wrist), let p = prev.seen(wrist) { pair = (c, p) }
-            else if let c = move.pose.seen(elbow), let p = prev.seen(elbow) { pair = (c, p) }
-            else { pair = nil }
-            guard let (c, p) = pair else { continue }
-            let v = CGVector(dx: pt(c).x - pt(p).x, dy: pt(c).y - pt(p).y)
-            let size = hypot(v.dx, v.dy)
-            // Meaningful: the hand travels at least a third of a shoulder width.
-            guard size > unit * 0.35 else { continue }
-            found.append((t.apply(pt(c)), CGVector(dx: v.dx / size, dy: v.dy / size), size))
+        .task(id: lastEvent?.moveIndex) {
+            guard let event = lastEvent else { return }
+            rating = event.rating
+            start = Date()
+            try? await Task.sleep(for: .seconds(max(PoseyTheme.silhouetteFlash, 0.4) + 0.05))
+            guard !Task.isCancelled else { return }
+            start = nil
         }
-        found.sort { $0.size > $1.size }
-        if found.count == 2 && found[1].size < found[0].size * 0.5 { found.removeLast() }
-        return found.map { ($0.hand, $0.dir) }
-    }
-
-    /// A short arrow ending just past the hand, pointing the way the hand moves into the pose.
-    private func drawArrow(at hand: CGPoint, direction d: CGVector, width: CGFloat, in context: GraphicsContext) {
-        let length = width * 0.5
-        let line = max(1, width * PoseyTheme.laneArrowLine)
-        let tip = CGPoint(x: hand.x + d.dx * width * 0.18, y: hand.y + d.dy * width * 0.18)
-        let tail = CGPoint(x: tip.x - d.dx * length, y: tip.y - d.dy * length)
-        let head = width * 0.18
-        func wing(_ angle: CGFloat) -> CGPoint {
-            let c = cos(angle), s = sin(angle)
-            let bx = -d.dx, by = -d.dy
-            return CGPoint(x: tip.x + (bx * c - by * s) * head, y: tip.y + (bx * s + by * c) * head)
-        }
-        var path = Path()
-        path.move(to: tail); path.addLine(to: tip)
-        path.move(to: wing(.pi / 5)); path.addLine(to: tip); path.addLine(to: wing(-.pi / 5))
-        // A thin ground outline so the arrow reads where it crosses the pink.
-        context.stroke(path, with: .color(PoseyTheme.ground), style: StrokeStyle(lineWidth: line + 2, lineCap: .round, lineJoin: .round))
-        context.stroke(path, with: .color(PoseyTheme.laneArrow), style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
+        .allowsHitTesting(false)
     }
 }
 
