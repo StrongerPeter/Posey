@@ -45,7 +45,7 @@ final class WeakLimbTests: XCTestCase {
         let s = play(scorer, tl, live: bendRightForearm)
         XCTAssertFalse(s.events.isEmpty)
         for e in s.events { XCTAssertEqual(e.weakLimbs.first, .rightForearm, "move \(e.moveIndex)"); XCTAssertLessThanOrEqual(e.weakLimbs.count, 2) }
-        XCTAssertTrue(s.events.allSatisfy { $0.rating != .perfect })
+        XCTAssertTrue(s.events.allSatisfy { $0.rating != .miss }) // one limb of weight 2 in 10 wrong: accuracy 0.80
         XCTAssertLessThan(scorer.liveLimbs[.rightForearm]!, 0.6)
         XCTAssertEqual(scorer.liveLimbs[.leftForearm]!, 1, accuracy: 1e-9)
     }

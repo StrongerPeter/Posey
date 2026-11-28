@@ -7,13 +7,16 @@ import Foundation
 @_exported import PoseyCore
 
 public struct ScoringConfig: Sendable {
-    /// Seconds either side of a move that still count.
+    /// Seconds BEFORE a move that still count (players run early: the on-screen figure leads the music).
     public var window: Double = 0.25
+    /// Seconds AFTER a move that still count. Kept short so the rating lands on the move, not the next one:
+    /// a move is decided once live time passes move.time + lateWindow + latency.
+    public var lateWindow: Double = 0.10
     /// Live frames arrive late; shift them earlier by this much.
     public var latency: Double = 0.08
     /// Accuracy at or above this is Perfect. With PoseMatch's angle curve (full marks to 8 degrees, zero at 65),
-    /// 0.85 is roughly an average limb error of 17 degrees. Raised from 0.80 so standing still scores badly.
-    public var perfectAt: Double = 0.85
+    /// 0.80 is roughly an average limb error of 20 degrees. MoveFinder skips rest poses, so standing still stays low.
+    public var perfectAt: Double = 0.80
     /// Accuracy at or above this is Good (roughly 28 degrees of average limb error).
     public var goodAt: Double = 0.65
     public var perfectPoints = 300, goodPoints = 100
@@ -470,7 +473,7 @@ public final class DanceScorer {
         cachedLiveLimbs = now.limbs
         buffer.append(live)
         var decided: [ScoreEvent] = []
-        while next < moves.count, live.time > moves[next].time + config.window + config.latency {
+        while next < moves.count, live.time > moves[next].time + config.lateWindow + config.latency {
             decided.append(decide(next))
             next += 1
         }
@@ -506,7 +509,7 @@ public final class DanceScorer {
     /// Per-limb similarity (0...1) between the latest live pose and the reference at that time; empty if unknown.
     public var liveLimbs: [Limb: Double] { cachedLiveLimbs }
 
-    /// Current combo (Perfects in a row; Good keeps it, Miss resets it).
+    /// Current combo (moves in a row that were not a Miss).
     public var currentCombo: Int { combo }
 
     /// Clears all scoring state so the same scorer can score another pass from time 0.
@@ -553,7 +556,8 @@ public final class DanceScorer {
         var best: Double? = nil
         var bestLimbs: [Limb: Double] = [:]
         for f in buffer {
-            guard abs(f.time - config.latency - move.time) <= config.window else { continue }
+            let dt = f.time - config.latency - move.time
+            guard dt >= -config.window, dt <= config.lateWindow else { continue }
             let c = PoseMatch.compare(reference: ref, live: f, referenceAspect: referenceAspect, liveAspect: config.liveAspect)
             if let a = c.accuracy, best == nil || a > best! { best = a; bestLimbs = c.limbs }
         }
@@ -573,6 +577,7 @@ public final class DanceScorer {
             combo += 1
             points = config.perfectPoints * (1 + combo / max(1, config.comboStep))
         case .good:
+            combo += 1 // a streak: only a Miss breaks it; Good points are not multiplied
             points = config.goodPoints
         case .miss:
             combo = 0

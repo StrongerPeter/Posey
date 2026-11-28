@@ -24,7 +24,16 @@ enum Lane {
     static let cellWidth: CGFloat = 58
     static let cellHeight: CGFloat = 76
     static let rowHeight: CGFloat = 92
-    static let gap: CGFloat = 84
+    static let gap: CGFloat = 112
+    /// A pictogram holds in the hit frame this long after its beat (the rating lands about 0.2 s after the beat),
+    /// then fades over `holdFade`.
+    static let hold: Double = 0.25
+    static let holdFade: Double = 0.1
+    /// Peak opacity of the rating colour filling the hit frame (low enough that the held pictogram shows through).
+    static let flashFill: Double = 0.55
+    /// The streak shows from this many non-Miss moves in a row, and turns pink from `streakHot`.
+    static let streakMin = 2
+    static let streakHot = 4
     static let hitWidth: CGFloat = cellWidth * PoseyTheme.pictogramHitScale + 4
     static let hitHeight: CGFloat = min(rowHeight - 4, cellHeight * PoseyTheme.pictogramHitScale + 4)
     /// Movement arrows (the Just Dance cue): colour, stroke, head, length, the room they get outside the cell,
@@ -49,6 +58,7 @@ public struct DanceHUD: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shownScore: Double = 0
     @State private var appearedAt: Date?
+    @State private var streakPop: CGFloat = 1
     @State private var entranceDone = false
 
     public init(score: Int, combo: Int, lastEvent: ScoreEvent?, progress: Double, lane: [LaneMove], secondsPerGap: Double) {
@@ -71,6 +81,11 @@ public struct DanceHUD: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .onAppear { shownScore = Double(score) }
+        .onChange(of: combo) { _, new in
+            guard new >= Lane.streakMin, !reduceMotion else { return }
+            streakPop = 1.35
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.5)) { streakPop = 1 }
+        }
         .task {
             // First appearance only: the hit frame draws in and the pictograms slide in from the right.
             guard appearedAt == nil else { return }
@@ -96,11 +111,22 @@ public struct DanceHUD: View {
                 .minimumScaleFactor(0.6)
                 .accessibilityLabel("Score \(score.grouped)")
             Spacer(minLength: PoseyTheme.unit * 2)
-            Text("×\(combo)")
-                .font(PoseyTheme.displayFont(size: PoseyTheme.comboSize))
-                .foregroundStyle(combo > 0 ? PoseyTheme.ink : PoseyTheme.inkMuted)
-                .lineLimit(1)
-                .accessibilityLabel("Combo \(combo)")
+            // The streak of non-Miss moves: hidden below 2, pops on each change, pink from 4.
+            if combo >= Lane.streakMin {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("\(combo)")
+                        .font(PoseyTheme.displayFont(size: PoseyTheme.comboSize))
+                        .foregroundStyle(combo >= Lane.streakHot ? PoseyTheme.silhouette : PoseyTheme.ink)
+                        .lineLimit(1)
+                    Text("streak")
+                        .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .semibold))
+                        .foregroundStyle(PoseyTheme.ink)
+                }
+                .scaleEffect(streakPop, anchor: .trailing)
+                .transition(.opacity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Streak \(combo)")
+            }
         }
         .overVideo()
     }
@@ -131,6 +157,8 @@ public struct DanceHUD: View {
                                     .scaleEffect(place.scale)
                                     .opacity(place.opacity * (reduceMotion ? min(1, e / 0.3) : 1))
                                     .position(x: place.x + (1 - enter) * (proxy.size.width + Lane.cellWidth - place.x), y: midY)
+                                    // The held one (at or past its beat) draws over the next as it arrives.
+                                    .zIndex(move.secondsUntil <= 0 ? 1 : 0)
                             }
                         }
                     }
@@ -165,14 +193,16 @@ public struct DanceHUD: View {
     private func place(_ move: LaneMove, hitX: CGFloat, width: CGFloat) -> (x: CGFloat, scale: CGFloat, opacity: Double)? {
         guard secondsPerGap > 0 else { return nil }
         let s = move.secondsUntil
-        guard s >= -0.1 else { return nil }
-        let x = hitX + CGFloat(s / secondsPerGap) * Lane.gap
+        guard s >= -(Lane.hold + Lane.holdFade) else { return nil }
+        // Travels until its beat, then holds in the hit frame so the rating lands on its own move.
+        let x = s >= 0 ? hitX + CGFloat(s / secondsPerGap) * Lane.gap : hitX
         guard x - Lane.cellWidth / 2 <= width else { return nil }
         // Grows over the last half beat; fades over the 0.1 s after its beat.
         let arriving = s >= 0 ? max(0, min(1, 1 - s / (secondsPerGap * 0.5))) : 1
         let scale = 1 + (PoseyTheme.pictogramHitScale - 1) * CGFloat(arriving)
         // The one arriving in the hit frame is the clearest; the ones queued behind it sit a little back.
-        let opacity = s >= 0 ? 0.75 + 0.25 * arriving : max(0, 1 + s / 0.1)
+        let opacity = s >= 0 ? 0.75 + 0.25 * arriving
+            : (s >= -Lane.hold ? 1 : max(0, 1 - (-s - Lane.hold) / Lane.holdFade))
         return (x, scale, opacity)
     }
 }
@@ -293,7 +323,7 @@ struct HitFlash: View {
             let shape = RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
             ZStack {
                 if let rating, rating != .miss {
-                    shape.fill(rating.colour).opacity(0.9 * max(0, 1 - e / PoseyTheme.silhouetteFlash))
+                    shape.fill(rating.colour).opacity(Lane.flashFill * max(0, 1 - e / PoseyTheme.silhouetteFlash))
                     if rating == .perfect {
                         shape.stroke(PoseyTheme.perfect, lineWidth: 2)
                             .scaleEffect(1 + 0.6 * min(1, e / 0.4))

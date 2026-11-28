@@ -112,6 +112,31 @@ final class DanceScorerTests: XCTestCase {
         XCTAssertEqual(s.perfect, s.events.count)
     }
 
+    func testLateBy300msIsNotAllPerfect() {
+        // Moves exactly where each synthetic pose arrives (its hold starts), so lateness can't hide in a hold.
+        let tl = Synth.timeline()
+        let moves = (1..<Synth.poses.count).map { Move(index: $0 - 1, time: 0.8 + Double($0 - 1) * 0.75 + 0.4) }
+        func score(_ delay: Double) -> ScoreSummary {
+            let scorer = DanceScorer(timeline: tl, moves: moves, config: Synth.selfConfig())
+            _ = Synth.play(scorer, until: tl.duration) { t in var f = tl.frame(at: t - delay); f.time = t; return f }
+            return scorer.finish()
+        }
+        XCTAssertEqual(score(0.15).perfect, moves.count)
+        let late = score(0.30)
+        XCTAssertLessThan(late.perfect, moves.count / 2, "\(late.perfect)/\(moves.count)")
+    }
+
+    func testRatingIsDecidedSoonAfterTheMove() {
+        let tl = Synth.timeline()
+        let moves = MoveFinder.moves(in: tl)
+        let scorer = DanceScorer(timeline: tl, moves: moves, config: Synth.selfConfig())
+        let m = moves[3]
+        var t = 0.0
+        while t <= m.time + 0.17 { XCTAssertTrue(scorer.ingest(PoseFrame(time: t, joints: tl.frame(at: t).joints)).allSatisfy { $0.moveIndex < 3 }); t += 1.0 / 60 }
+        let e = scorer.ingest(PoseFrame(time: m.time + 0.19, joints: tl.frame(at: m.time + 0.19).joints))
+        XCTAssertEqual(e.map(\.moveIndex), [3])
+    }
+
     func testAspectConvertedLiveIsAllPerfect() {
         // Live poses normalised to a 9:19.5 screen with the default config.
         let s = playThrough(config: ScoringConfig()) { f in
@@ -185,11 +210,11 @@ final class DanceScorerTests: XCTestCase {
         }
         let s = scorer.finish()
         XCTAssertEqual(s.events.map(\.rating), plan)
-        XCTAssertEqual(s.events.map(\.combo), [1, 2, 3, 4, 5, 5, 6, 0])
+        XCTAssertEqual(s.events.map(\.combo), [1, 2, 3, 4, 5, 6, 7, 0])
         XCTAssertEqual(s.events.map(\.points), [300, 300, 300, 600, 600, 100, 600, 0])
         XCTAssertEqual(s.total, 2800)
         XCTAssertEqual(s.events.last!.total, 2800)
-        XCTAssertEqual(s.longestCombo, 6)
+        XCTAssertEqual(s.longestCombo, 7)
         XCTAssertEqual(s.perfect, 6); XCTAssertEqual(s.good, 1); XCTAssertEqual(s.miss, 1)
         XCTAssertEqual(s.worstMove?.rating, .miss)
         XCTAssertEqual(s.bestMove?.rating, .perfect)

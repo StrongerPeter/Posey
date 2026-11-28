@@ -51,6 +51,7 @@ final class RealDataTests: XCTestCase {
 
         let selfPlay = playReal(tl, moves)
         let late = playReal(tl, moves, delay: 0.15)
+        let tooLate = playReal(tl, moves, delay: 0.30)
         let mirrored = playReal(tl, moves) { Synth.mirrored($0) }
         // The first pose with at least three arm limbs seen, held still for the whole song.
         let armLimbs: [Segment] = [.leftUpperArm, .rightUpperArm, .leftForearm, .rightForearm]
@@ -87,6 +88,7 @@ final class RealDataTests: XCTestCase {
         times: \(moves.map { String(format: "%.2f", $0.time) }.joined(separator: " "))
         \(line("self-play", selfPlay))
         \(line("self-play 150 ms late", late))
+        \(line("self-play 300 ms late", tooLate))
         \(line("mirrored", mirrored))
         \(line("frozen first pose (t=\(String(format: "%.2f", still.time)))", frozen))
         \(line("arms at sides", sides))
@@ -101,6 +103,7 @@ final class RealDataTests: XCTestCase {
         XCTAssertTrue(gaps.allSatisfy { $0 >= 0.45 - 1e-9 && $0 <= MoveFinder.restGap + 0.05 })
         XCTAssertEqual(selfPlay.perfect, n)
         XCTAssertEqual(late.perfect, n)
+        XCTAssertLessThan(tooLate.perfect, n)
         XCTAssertLessThanOrEqual(sides.perfect, 3)
         XCTAssertGreaterThanOrEqual(Double(sides.miss) / Double(n), 0.6)
         XCTAssertLessThanOrEqual(frozen.perfect, 4)

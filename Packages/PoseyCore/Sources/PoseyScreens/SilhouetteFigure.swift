@@ -539,7 +539,7 @@ struct FigureGeometry {
         var c = context
         if let y = clipBelow { c.clip(to: Path(CGRect(x: -1000, y: -1000, width: 4000, height: y + 1000))) }
         var body = c
-        body.opacity = 0.5
+        body.opacity = 0.65
         g.united(body, grow: 0, colour: PoseyTheme.silhouette)
         let arm = PuppetTuning.pictogramArmGrow * g.unit
         fill(g.armParts, in: c, grow: arm + max(1, 0.05 * g.unit), colour: PoseyTheme.ground)
