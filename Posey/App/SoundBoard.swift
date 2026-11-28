@@ -40,16 +40,13 @@ final class SoundBoard {
 
     /// The sound for one scored move: a combo milestone wins over the plain rating.
     func play(for event: ScoreEvent) {
-        switch event.rating {
-        case .miss: play(.miss)
-        case .good: play(.good)
-        case .perfect:
-            switch event.combo {
-            case 4: play(.combo4)
-            case 8: play(.combo8)
-            case let c where c >= 12 && c % 4 == 0: play(.combo12)
-            default: play(.perfect)
-            }
+        // A Miss is silent: over the song a miss sound reads as an error buzz.
+        guard event.rating != .miss else { return }
+        // Every fourth move in a row without a Miss gets a bigger sound.
+        if event.combo > 0, event.combo % 4 == 0 {
+            play(event.combo >= 12 ? .combo12 : (event.combo >= 8 ? .combo8 : .combo4))
+        } else {
+            play(event.rating == .perfect ? .perfect : .good)
         }
     }
 

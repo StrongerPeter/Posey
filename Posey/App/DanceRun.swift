@@ -174,11 +174,12 @@ final class DanceRun: ObservableObject {
     private func took(_ pose: PoseFrame) {
         guard phase != .finished else { return }
         if case .framing(false) = phase {
+            // Not wrists: standing close with arms down, the hands hang below the frame and would never be seen.
             let arms: [Joint] = [.nose, .leftShoulder, .rightShoulder, .leftElbow, .rightElbow]
             var framed = arms.allSatisfy { pose.seen($0) != nil }
             if framed, let l = pose.seen(.leftShoulder), let r = pose.seen(.rightShoulder) {
                 // Too close: the shoulders fill the screen and the arms cannot stay in frame.
-                framed = abs(l.x - r.x) < 0.6
+                framed = abs(l.x - r.x) < 0.5
             }
             if framed { if framedSince == nil { framedSince = CACurrentMediaTime() } } else { framedSince = nil }
         }
@@ -216,7 +217,7 @@ final class DanceRun: ObservableObject {
             guard let self else { return }
             // Close the clean camera recording first, then hold a beat on the last rating.
             let clean = await self.camera.stopCleanRecording()
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: 150_000_000)
             self.camera.stop()
             self.onFinished?(result)
             if let clean { await self.makeClip(from: clean, summary: result) }
@@ -315,10 +316,11 @@ final class DanceRun: ObservableObject {
 
     /// The start (song time) of the stretch of `length` seconds that scored the most.
     static func bestWindow(in events: [ScoreEvent], length: Double, end: Double) -> Double {
-        var best = 0.0, bestPoints = -1
+        var best = 0.0, bestPoints = Int.min
         for event in events {
             let start = max(0, min(event.time - 0.6, end - length))
-            let points = events.filter { $0.time >= start && $0.time <= start + length }.reduce(0) { $0 + $1.points }
+            // Misses count against a stretch, so the clip does not open on a fumble (or the back of a head).
+            let points = events.filter { $0.time >= start && $0.time <= start + length }.reduce(0) { $0 + $1.points - ($1.rating == .miss ? 300 : 0) }
             if points > bestPoints { bestPoints = points; best = start }
         }
         return best

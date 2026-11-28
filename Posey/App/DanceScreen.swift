@@ -94,7 +94,7 @@ struct DanceScreen: View {
             }
             .padding(.leading, 16)
             .padding(.top, 64)
-            .opacity(run.phase == .dancing ? 0 : 1)
+            .opacity(run.phase == .dancing || run.phase == .finished ? 0 : 1)
             .accessibilityLabel("Close")
         }
         .onChange(of: run.phase) { _, phase in
