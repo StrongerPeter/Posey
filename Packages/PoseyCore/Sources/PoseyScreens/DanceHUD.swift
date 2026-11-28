@@ -27,6 +27,14 @@ enum Lane {
     static let gap: CGFloat = 84
     static let hitWidth: CGFloat = cellWidth * PoseyTheme.pictogramHitScale + 4
     static let hitHeight: CGFloat = min(rowHeight - 4, cellHeight * PoseyTheme.pictogramHitScale + 4)
+    /// Movement arrows (the Just Dance cue): colour, stroke, head, length, the room they get outside the cell,
+    /// and the least hand travel (in shoulder widths) that earns an arrow.
+    static let arrowColour = PoseyTheme.good
+    static let arrowStroke: CGFloat = 3.5
+    static let arrowHead: CGFloat = 9
+    static let arrowLength: CGFloat = 24
+    static let arrowRoom: CGFloat = 18
+    static let arrowMinTravel: CGFloat = 0.3
 }
 
 public struct DanceHUD: View {
@@ -118,7 +126,7 @@ public struct DanceHUD: View {
                         ForEach(Array(lane.enumerated()), id: \.element.id) { i, move in
                             if let place = place(move, hitX: hitX, width: proxy.size.width) {
                                 let enter = entrance(e, index: i)
-                                LanePictogram(move: move)
+                                LanePictogram(move: move, emphasis: move.secondsUntil <= secondsPerGap * 0.6 ? 1 : 0.55)
                                     .frame(width: Lane.cellWidth, height: Lane.cellHeight)
                                     .scaleEffect(place.scale)
                                     .opacity(place.opacity * (reduceMotion ? min(1, e / 0.3) : 1))
@@ -173,13 +181,102 @@ public struct DanceHUD: View {
 /// hips were not seen, framed to fill its cell. (The direction arrows were dropped: they fought the white arms.)
 struct LanePictogram: View {
     var move: LaneMove
+    /// 1 for the move being performed (in or arriving at the hit frame): boldest arrows. Lower for queued moves.
+    var emphasis: Double = 1
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // The canvas is wider than the cell so arrows can sit outside the figure.
+        let pad = Lane.arrowRoom
         Canvas { context, size in
-            guard let framed = FigureGeometry.framedPictogram(move.pose, in: size, aspect: 9.0 / 16.0) else { return }
-            FigureGeometry.drawPictogram(framed.geometry, in: context, clipBelow: framed.cut)
+            let inner = CGSize(width: size.width - pad * 2, height: size.height - pad * 2)
+            guard let framed = FigureGeometry.framedPictogram(move.pose, in: inner, aspect: 9.0 / 16.0) else { return }
+            var ctx = context
+            ctx.translateBy(x: pad, y: pad)
+            FigureGeometry.drawPictogram(framed.geometry, in: ctx, clipBelow: framed.cut)
+            // One short nudge in the arrow's direction as the move enters the hit frame.
+            let s = move.secondsUntil
+            let nudge: CGFloat = reduceMotion || s < 0 || s > 0.3 ? 0 : 4 * CGFloat(sin(.pi * (1 - s / 0.3)))
+            for arrow in Self.arrows(move, transform: framed.transform, unit: framed.geometry.unit / framed.transform.scale) {
+                Self.drawArrow(arrow, in: ctx, emphasis: emphasis, nudge: nudge)
+            }
         }
+        .padding(-pad)
         .accessibilityHidden(true)
+    }
+
+    struct Arrow { var hand: CGPoint; var dir: CGVector; var centre: CGPoint }
+
+    /// One arrow per arm whose hand (or elbow) moved at least `Lane.arrowMinTravel` shoulder widths since the
+    /// previous move, at most two, biggest first.
+    static func arrows(_ move: LaneMove, transform t: FigureGeometry.Transform, unit: CGFloat) -> [Arrow] {
+        guard let prev = move.previousPose else { return [] }
+        let a: CGFloat = 9.0 / 16.0
+        func pt(_ p: JointPoint) -> CGPoint { CGPoint(x: p.x * a, y: p.y) }
+        let centre = move.pose.seen(.neck).map { t.apply(pt($0)) } ?? .zero
+        var found: [(Arrow, CGFloat)] = []
+        for (wrist, elbow) in [(Joint.leftWrist, Joint.leftElbow), (.rightWrist, .rightElbow)] {
+            let pair: (JointPoint, JointPoint)?
+            if let c = move.pose.seen(wrist), let p = prev.seen(wrist) { pair = (c, p) }
+            else if let c = move.pose.seen(elbow), let p = prev.seen(elbow) { pair = (c, p) }
+            else { pair = nil }
+            guard let (c, p) = pair else { continue }
+            let v = CGVector(dx: pt(c).x - pt(p).x, dy: pt(c).y - pt(p).y)
+            let size = hypot(v.dx, v.dy)
+            guard size >= unit * Lane.arrowMinTravel else { continue }
+            found.append((Arrow(hand: t.apply(pt(c)), dir: CGVector(dx: v.dx / size, dy: v.dy / size), centre: centre), size))
+        }
+        var ranked = found.sorted { $0.1 > $1.1 }.prefix(2).map(\.0)
+        // Two hands close together (in front of the body) would give two tangled arrows: keep the bigger move.
+        func middle(_ a: Arrow) -> CGPoint {
+            let back = Lane.arrowLength / 2 + 6
+            return CGPoint(x: a.hand.x - a.dir.dx * back, y: a.hand.y - a.dir.dy * back)
+        }
+        if ranked.count == 2 {
+            let m0 = middle(ranked[0]), m1 = middle(ranked[1])
+            if hypot(m0.x - m1.x, m0.y - m1.y) < Lane.arrowLength * 1.1 { ranked.removeLast() }
+        }
+        return ranked
+    }
+
+    /// A short, bold, slightly curved arrow ending just before the hand, coming from the side the hand travelled
+    /// from and bowing away from the body: `Lane.arrowColour`, a `ground` outline, a filled head.
+    static func drawArrow(_ arrow: Arrow, in context: GraphicsContext, emphasis: Double, nudge: CGFloat) {
+        let d = arrow.dir
+        let width = Lane.arrowStroke * CGFloat(0.75 + 0.25 * emphasis)
+        let head = Lane.arrowHead
+        let length = Lane.arrowLength
+        // Bow away from the body: the perpendicular that points away from the neck.
+        var n = CGVector(dx: -d.dy, dy: d.dx)
+        if (arrow.hand.x - arrow.centre.x) * n.dx + (arrow.hand.y - arrow.centre.y) * n.dy < 0 { n = CGVector(dx: -n.dx, dy: -n.dy) }
+        let side: CGFloat = 7
+        let tip = CGPoint(x: arrow.hand.x - d.dx * 6 + n.dx * side + d.dx * nudge,
+                          y: arrow.hand.y - d.dy * 6 + n.dy * side + d.dy * nudge)
+        let tail = CGPoint(x: tip.x - d.dx * length, y: tip.y - d.dy * length)
+        let control = CGPoint(x: (tip.x + tail.x) / 2 + n.dx * length * 0.22, y: (tip.y + tail.y) / 2 + n.dy * length * 0.22)
+        // Shaft stops at the head's base, along the curve's end tangent.
+        var end = CGVector(dx: tip.x - control.x, dy: tip.y - control.y)
+        let el = max(0.001, hypot(end.dx, end.dy)); end = CGVector(dx: end.dx / el, dy: end.dy / el)
+        let base = CGPoint(x: tip.x - end.dx * head * 0.8, y: tip.y - end.dy * head * 0.8)
+        var shaft = Path()
+        shaft.move(to: tail)
+        shaft.addQuadCurve(to: base, control: control)
+        var arrowHead = Path()
+        let perp = CGVector(dx: -end.dy, dy: end.dx)
+        arrowHead.move(to: tip)
+        arrowHead.addLine(to: CGPoint(x: tip.x - end.dx * head + perp.dx * head * 0.62, y: tip.y - end.dy * head + perp.dy * head * 0.62))
+        arrowHead.addLine(to: CGPoint(x: tip.x - end.dx * head - perp.dx * head * 0.62, y: tip.y - end.dy * head - perp.dy * head * 0.62))
+        arrowHead.closeSubpath()
+        var c = context
+        c.opacity = 0.65 + 0.35 * emphasis
+        c.drawLayer { l in
+            let outline = StrokeStyle(lineWidth: width + 3, lineCap: .round, lineJoin: .round)
+            l.stroke(shaft, with: .color(PoseyTheme.ground), style: outline)
+            l.stroke(arrowHead, with: .color(PoseyTheme.ground), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+            l.stroke(shaft, with: .color(Lane.arrowColour), style: StrokeStyle(lineWidth: width, lineCap: .round))
+            l.fill(arrowHead, with: .color(Lane.arrowColour))
+        }
     }
 }
 

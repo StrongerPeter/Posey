@@ -548,7 +548,7 @@ struct FigureGeometry {
 
     /// The pictogram framed to fill `size`: head to waist when the hips were not seen, the whole body otherwise.
     /// Returns the geometry and, for a waist-up pose, the y to cut at.
-    static func framedPictogram(_ pose: PoseFrame, in size: CGSize, aspect: Double) -> (geometry: FigureGeometry, cut: CGFloat?)? {
+    static func framedPictogram(_ pose: PoseFrame, in size: CGSize, aspect: Double) -> (geometry: FigureGeometry, cut: CGFloat?, transform: Transform)? {
         let a = CGFloat(aspect)
         guard let source = make(pose, fallbackUnit: 0.1, map: { CGPoint(x: $0.x * a, y: $0.y) }) else { return nil }
         var box = source.bounds(grow: 0)
@@ -562,7 +562,7 @@ struct FigureGeometry {
         let pad = min(size.width, size.height) * 0.04
         let k = min((size.width - pad * 2) / box.width, (size.height - pad * 2) / box.height)
         let t = Transform(scale: k, origin: CGPoint(x: box.midX, y: box.midY), target: CGPoint(x: size.width / 2, y: size.height / 2))
-        return (source.transformed(t), cut.map { t.apply(CGPoint(x: 0, y: $0)).y })
+        return (source.transformed(t), cut.map { t.apply(CGPoint(x: 0, y: $0)).y }, t)
     }
 
     /// Lights limbs on top of the body: exactly the limb's own capsules (no growth) in its colour, with a tight glow

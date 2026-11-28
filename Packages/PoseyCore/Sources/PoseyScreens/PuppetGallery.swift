@@ -50,14 +50,20 @@ public struct PuppetGallery: View {
                     cell(samples[min(3, samples.count - 1)], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity,
                          glow: [.rightForearm: PoseyTheme.miss, .leftUpperArm: PoseyTheme.good])
                 }
-                HStack(spacing: 8) {
-                    ForEach(samples.prefix(5)) { s in
-                        LanePictogram(move: LaneMove(id: s.id, pose: s.pose, previousPose: nil, secondsUntil: 0))
-                            .frame(width: Lane.cellWidth, height: Lane.cellHeight)
+                // Lane strips on real data: each pictogram's arrows come from the previous gallery frame's pose.
+                ForEach(0..<2, id: \.self) { row in
+                    HStack(spacing: 22) {
+                        ForEach(Array(samples.enumerated()).filter { $0.offset >= 1 && ($0.offset - 1) / 4 == row }, id: \.offset) { i, s in
+                            LanePictogram(move: LaneMove(id: s.id, pose: s.pose, previousPose: samples[i - 1].pose, secondsUntil: 1),
+                                          emphasis: i % 4 == 1 ? 1 : 0.55)
+                                .frame(width: Lane.cellWidth, height: Lane.cellHeight)
+                        }
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(PoseyTheme.laneFill)
                 }
-                .padding(6)
-                .background(PoseyTheme.laneFill)
                 HStack(spacing: 6) {
                     ForEach(samples.suffix(3)) { s in
                         FittedFigure(pose: s.pose, tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity)
