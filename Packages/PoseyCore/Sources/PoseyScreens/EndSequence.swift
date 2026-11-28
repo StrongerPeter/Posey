@@ -246,8 +246,8 @@ public struct EndSequence: View {
 
     @ViewBuilder private func pageView(t: Double) -> some View {
         switch page {
-        // A fixed open pose: the best move drawn solid can be a lump (folded arms).
-        case 0: ScorePage(summary: summary, pose: PoseySamples.poses[3], t: t)
+        // The best move, in the in-game silhouette, waist up.
+        case 0: ScorePage(summary: summary, pose: bestPose ?? PoseySamples.poses[3], t: t)
         case 1: PodiumPage(model: podium, youImage: youImage, t: t)
         default: cardPage(t: t)
         }
@@ -525,21 +525,14 @@ struct ScorePage: View {
             let w = proxy.size.width, h = proxy.size.height
             let tau = t - Self.slam
             ZStack(alignment: .topLeading) {
-                // Faint ticker in the band between the stickers and the figure, clear of the digits.
+                // Faint ticker behind the figure, clear of the digits.
                 Ticker(text: "PERFECT · GOOD · PERFECT · STREAK · ", t: t, speed: 60,
                        font: PoseyTheme.displayFont(size: 64), colour: PoseyTheme.line)
                     .frame(width: w + 300)
                     .rotationEffect(.degrees(PoseyTheme.ratingTilt))
-                    .position(x: w / 2, y: h * 0.5)
+                    .position(x: w / 2, y: h * 0.72)
 
-                // Posey rises in from the bottom right, bleeding off the edge.
-                let rise = Ease.back(clamp((t - EndTiming.Score.figureRise.start) / EndTiming.Score.figureRise.length))
-                FittedFigure(pose: pose, tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity, framing: .bounds)
-                    .frame(width: w * 0.8, height: h * 0.55)
-                    .position(x: w * 0.68, y: h * 0.74 + (1 - rise) * h * 0.4)
-                    .opacity(clamp((t - EndTiming.Score.figureRise.start) / 0.2))
-
-                // The pink band slams in with the number.
+                // The pink band slams in with the number, between the stickers and the figure's head.
                 let band = tau < 0 ? 0 : 1 - exp(-tau * 14) * cos(tau * 18)
                 Ticker(text: "STREAK \(summary.longestCombo) · YOUR SCORE \(summary.total.grouped) · ", t: t, speed: -90,
                        font: PoseyTheme.displayFont(size: 34), colour: PoseyTheme.onAccent)
@@ -548,7 +541,19 @@ struct ScorePage: View {
                     .background(PoseyTheme.silhouette)
                     .rotationEffect(.degrees(-PoseyTheme.ratingTilt * 0.7))
                     .scaleEffect(x: 1, y: max(0, band))
-                    .position(x: w / 2, y: h * 0.8)
+                    .position(x: w / 2, y: h * 0.5)
+
+                // Posey as in the game, holding the best move, rising from the bottom edge with a spring as the score
+                // rolls; the edge crops it at the waist. It flashes mint on the slam, like a Perfect.
+                let rise = Ease.back(clamp((t - Self.rollStart + 0.1) / 0.9))
+                let flash = tau >= 0 && tau < PoseyTheme.silhouetteFlash * 1.4
+                SilhouetteFigure(pose: pose, fit: Self.waistUp(pose, width: w, height: h),
+                                 tint: flash ? PoseyTheme.perfect : PoseyTheme.silhouette,
+                                 opacity: flash ? PoseyTheme.silhouetteFlashOpacity : PoseyTheme.silhouetteOpacity)
+                    .frame(width: w, height: h)
+                    .offset(y: (1 - rise) * h * 0.5)
+                    .opacity(clamp((t - Self.rollStart + 0.1) / 0.2))
+                    .allowsHitTesting(false)
 
                 VStack(alignment: .leading, spacing: PoseyTheme.unit) {
                     Text("Your score")
@@ -566,6 +571,19 @@ struct ScorePage: View {
                 .padding(.top, PoseyTheme.unit * 2)
             }
         }
+    }
+
+    /// A fit for a pose normalised to a 9:16 video so that, in a page `width` x `height`, the shoulders are about
+    /// half the page wide, centred, and the hips sit just below the bottom edge (no hip bar or legs on screen).
+    static func waistUp(_ pose: PoseFrame, width: CGFloat, height: CGFloat) -> PoseFit {
+        let j = pose.joints
+        guard let ls = j[.leftShoulder], let rs = j[.rightShoulder] else { return .identity }
+        let hipY = [j[.leftHip], j[.rightHip], j[.root]].compactMap { $0?.y }.max() ?? (max(ls.y, rs.y) + 0.22)
+        let span = max(0.02, abs(ls.x - rs.x))
+        let sx = 0.4 / span
+        let sy = sx * Double(width) / (9.0 / 16 * Double(height))
+        let cx = (ls.x + rs.x) / 2
+        return PoseFit(scaleX: sx, scaleY: sy, offsetX: 0.5 - cx * sx, offsetY: 1.1 - hipY * sy)
     }
 
     private func chips(t: Double) -> some View {

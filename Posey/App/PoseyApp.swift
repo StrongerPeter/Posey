@@ -82,7 +82,7 @@ struct RootView: View {
             }
         case .end:
             if let summary = model.summary {
-                EndSequence(summary: summary, bestPose: model.bestPose, board: model.board, youImage: UIImage(named: "you.jpg"),
+                EndSequence(summary: summary, bestPose: bestPose, board: model.board, youImage: UIImage(named: "you.jpg"),
                             code: model.code, link: model.link, takeReady: model.takeReady,
                             clipURL: model.clipURL, clipPose: { model.clipPose($0) },
                             screenAspect: model.screenAspect, isPro: model.isPro, sharing: sharing,
@@ -117,6 +117,15 @@ struct RootView: View {
         if model.heroURL == nil { return { DebugHero.pose($0) } }
         #endif
         return { [model] in model.heroPose($0) }
+    }
+
+    /// The best move for the score page. In Debug with no dance learned, an open-armed moment of the polka video.
+    private var bestPose: PoseFrame? {
+        #if DEBUG
+        return model.bestPose ?? DebugHero.pose(11.0 / 30)
+        #else
+        return model.bestPose
+        #endif
     }
 
     private var shareItems: [Any] {
