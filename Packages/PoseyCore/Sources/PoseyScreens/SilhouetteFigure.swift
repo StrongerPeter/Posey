@@ -170,27 +170,64 @@ final class MaskImageCache {
 /// Tuning for the puppet, all in shoulder widths or as opacities. Departures from the theme's B Mascot set,
 /// agreed with Peter after the 28 Nov recordings (the body hid the dancer).
 enum PuppetTuning {
-    /// Head radius (theme `bodyHead` is 0.60).
-    static let head: CGFloat = 0.48
-    /// Multipliers on the theme's chest, waist and neck radii.
-    static let chest: CGFloat = 0.8
-    static let waist: CGFloat = 0.8
-    static let neck: CGFloat = 0.85
-    /// Live silhouette fill at the normal opacity (0.70): ghosted head, neck and torso; solid arms and mittens.
+    // Proportions, in shoulder widths (shoulder joint to shoulder joint). A person, not the B Mascot: Peter agreed
+    // to depart from the theme's body tokens after seeing the first phone recordings ("too glob like").
+    /// Head radius, and how far its centre sits above the nose.
+    static let head: CGFloat = 0.29
+    static let headLift: CGFloat = 0.06
+    static let neck: CGFloat = 0.10
+    /// The shoulder bar's radius at each shoulder joint (the widest point of the body).
+    static let shoulder: CGFloat = 0.14
+    /// Torso: a tapered capsule from the chest (this far below the shoulders' midpoint) to the waist.
+    static let chestDrop: CGFloat = 0.36
+    static let chest: CGFloat = 0.38
+    static let waist: CGFloat = 0.28
+    /// With no hips seen, the pelvis sits this far below the shoulders' midpoint.
+    static let pelvisDrop: CGFloat = 1.6
+    static let hipBar: CGFloat = 0.15
+    static let estimatedHipHalfWidth: CGFloat = 0.3
+    /// Arms: upper arm at the shoulder and elbow, forearm to the wrist, then a small paddle of a hand.
+    static let upperArm: CGFloat = 0.10
+    static let elbow: CGFloat = 0.078
+    static let wrist: CGFloat = 0.06
+    static let handLength: CGFloat = 0.18
+    static let handBase: CGFloat = 0.065
+    static let handTip: CGFloat = 0.08
+    /// The torso's sides: a tapered capsule from each shoulder joint to the waist, so the shoulders are the widest
+    /// point and the torso narrows like a person's (at the shoulder, at the waist, and the waist's half-width).
+    static let flank: CGFloat = 0.17
+    static let flankWaist: CGFloat = 0.12
+    static let waistHalfWidth: CGFloat = 0.14
+    /// With no hips seen, the bottom of the torso fades out over this band around the guessed pelvis.
+    static let fadeStart: CGFloat = -0.25
+    static let fadeEnd: CGFloat = 0.3
+    /// Legs (when seen): thigh, knee, ankle, and a foot.
+    static let thigh: CGFloat = 0.17
+    static let knee: CGFloat = 0.12
+    static let ankle: CGFloat = 0.08
+    static let foot: CGFloat = 0.08
+    static let footLength: CGFloat = 0.3
+    /// Blur radius before the 50% threshold that rounds the joins: small, so limbs stay distinct.
+    static let fillet: CGFloat = 0.02
+
+    // Finish over video.
+    /// Live silhouette fill at the normal opacity (0.70): ghosted head, neck and torso; solid arms and hands.
     static let liveBody: Double = 0.22
     static let liveArms: Double = 0.80
     /// On a Perfect or Good flash (at `silhouetteFlashOpacity`): the body stays see-through.
     static let flashBody: Double = 0.40
     static let flashArms: Double = 0.85
     /// A clear window for the face at the head's centre, and how soft its edge is.
-    static let faceWindow: CGFloat = 0.42
-    static let faceFeather: CGFloat = 0.12
+    static let faceWindow: CGFloat = 0.21
+    static let faceFeather: CGFloat = 0.05
     /// Gaps narrower than about twice this are closed before the outline is found (no edge around small holes).
-    static let closing: CGFloat = 0.12
+    static let closing: CGFloat = 0.05
     /// The lit wrong limb: its own capsule at this opacity, with a tight glow.
     static let litLimb: Double = 0.9
     static let litGlowBlur: CGFloat = 0.05
     static let litGlowOpacity: Double = 0.5
+    /// Lane pictograms: arms drawn this much thicker so they read at 58 pt.
+    static let pictogramArmGrow: CGFloat = 0.035
 }
 
 /// Posey's body for one pose: tapered capsules and circles, every size a fraction of shoulder width.
@@ -212,6 +249,9 @@ struct FigureGeometry {
     var head: CGPoint = .zero
     var chest: CGPoint = .zero
     var hipsSeen = false
+    /// The pelvis, and the body's down direction (for the fade at a guessed waist).
+    var pelvis: CGPoint = .zero
+    var down = CGVector(dx: 0, dy: 1)
 
     /// Maps a point from the space the geometry was made in to the view.
     struct Transform {
@@ -264,20 +304,16 @@ struct FigureGeometry {
         if let lh, let rh { sw = max(sw, dist(neck, mid(lh, rh)!) * 0.4) }
         if sw < 0.0001 { sw = fallbackUnit }
 
+        typealias P = PuppetTuning
         let shoulderMid = mid(ls, rs) ?? neck
-        let chest = move(shoulderMid, down, 0.2 * sw)
+        let chest = move(shoulderMid, down, P.chestDrop * sw)
         let pelvis: CGPoint
         if let lh, let rh {
             pelvis = mid(lh, rh)!
         } else {
-            pelvis = move(chest, down, 1.45 * sw)
-            lh = move(pelvis, across, -0.38 * sw)
-            rh = move(pelvis, across, 0.38 * sw)
-        }
-        // Legs spread outward from the body's centre line.
-        func outward(_ q: CGPoint, _ k: CGFloat) -> CGPoint {
-            let side: CGFloat = ((q.x - pelvis.x) * across.dx + (q.y - pelvis.y) * across.dy) >= 0 ? 1 : -1
-            return move(q, across, side * T.bodyLegSpread * k * sw)
+            pelvis = move(shoulderMid, down, P.pelvisDrop * sw)
+            lh = move(pelvis, across, -P.estimatedHipHalfWidth * sw)
+            rh = move(pelvis, across, P.estimatedHipHalfWidth * sw)
         }
 
         var parts: [Capsule] = []
@@ -289,54 +325,54 @@ struct FigureGeometry {
             if let limb { limbs[limb, default: []].append(c) }
         }
 
-        // Head, neck, torso, bars.
-        let head = nose.map { move($0, up, T.bodyHeadLift * sw) } ?? move(neck, up, 0.75 * sw)
-        cap(head, PuppetTuning.head, head, PuppetTuning.head, .head)
-        cap(neck, T.bodyNeck * PuppetTuning.neck, head, T.bodyNeck * PuppetTuning.neck)
-        cap(chest, T.bodyChest * PuppetTuning.chest, pelvis, T.bodyWaist * PuppetTuning.waist)
-        if let ls, let rs { cap(ls, T.bodyShoulder, rs, T.bodyShoulder, .shoulders) }
-        else { cap(neck, T.bodyShoulder, ls ?? rs, T.bodyShoulder) }
-        let hipL = outward(lh!, 0.6), hipR = outward(rh!, 0.6)
-        cap(hipL, 0.9 * T.bodyHip, hipR, 0.9 * T.bodyHip)
+        // Head, neck, shoulders, torso, hips.
+        let head = nose.map { move($0, up, P.headLift * sw) } ?? move(neck, up, 0.55 * sw)
+        cap(head, P.head, head, P.head, .head)
+        cap(shoulderMid, P.neck, head, P.neck)
+        if let ls, let rs { cap(ls, P.shoulder, rs, P.shoulder, .shoulders) }
+        else { cap(neck, P.shoulder, ls ?? rs, P.shoulder) }
+        cap(chest, P.chest, pelvis, P.waist)
+        if let ls, let rs {
+            cap(ls, P.flank, move(pelvis, across, -P.waistHalfWidth * sw), P.flankWaist)
+            cap(rs, P.flank, move(pelvis, across, P.waistHalfWidth * sw), P.flankWaist)
+        }
+        // A hip bar only for real hips: a guessed one bulges like a skirt.
+        if hipsSeen { cap(lh!, P.hipBar, rh!, P.hipBar) }
 
-        // Arms: only between seen joints; a mitten only when the wrist is seen.
+        // Arms: only between seen joints; a hand only when the wrist is seen.
         let arms: [(CGPoint?, Joint, Joint, Limb, Limb)] = [
             (ls, .leftElbow, .leftWrist, .leftUpperArm, .leftForearm),
             (rs, .rightElbow, .rightWrist, .rightUpperArm, .rightForearm),
         ]
         for (s, e, w, upper, fore) in arms {
             guard let s, let elbow = p(e) else { continue }
-            cap(s, T.bodyShoulder, elbow, T.bodyElbow, upper)
+            cap(s, P.upperArm, elbow, P.elbow, upper)
             guard let wrist = p(w) else { continue }
-            cap(elbow, T.bodyElbow, wrist, T.bodyWrist, fore)
+            cap(elbow, P.elbow, wrist, P.wrist, fore)
             let d = dist(elbow, wrist)
             if d > 0.0001 {
                 let dir = CGVector(dx: (wrist.x - elbow.x) / d, dy: (wrist.y - elbow.y) / d)
-                let hand = move(wrist, dir, 0.55 * T.bodyHand * sw)
-                cap(hand, T.bodyHand, hand, T.bodyHand, fore)
+                cap(move(wrist, dir, 0.04 * sw), P.handBase, move(wrist, dir, P.handLength * sw), P.handTip, fore)
             }
         }
 
-        // Legs: only with both hips seen, and only between sure joints. Otherwise stop at the hip bar.
+        // Legs: only with both hips seen, and only between sure joints. Otherwise stop at the hips.
         var hasLegs = false
         if hipsSeen {
-            for (hip, k, a) in [(hipL, Joint.leftKnee, Joint.leftAnkle), (hipR, Joint.rightKnee, Joint.rightAnkle)] {
-                guard let knee0 = sure(k) else { continue }
-                let knee = outward(knee0, 0.8)
-                cap(hip, T.bodyHip, knee, T.bodyKnee)
+            for (hip, k, a) in [(lh!, Joint.leftKnee, Joint.leftAnkle), (rh!, Joint.rightKnee, Joint.rightAnkle)] {
+                guard let knee = sure(k) else { continue }
+                cap(hip, P.thigh, knee, P.knee)
                 hasLegs = true
-                guard let ankle0 = sure(a) else { continue }
-                let ankle = outward(ankle0, 1.0)
-                cap(knee, T.bodyKnee, ankle, T.bodyAnkle)
-                // A shoe pointing outward (left foot left, as seen).
+                guard let ankle = sure(a) else { continue }
+                cap(knee, P.knee, ankle, P.ankle)
                 let side: CGFloat = ((ankle.x - pelvis.x) * across.dx + (ankle.y - pelvis.y) * across.dy) >= 0 ? 1 : -1
-                let toe = CGPoint(x: ankle.x + side * T.bodyFootLength * sw, y: ankle.y)
-                cap(ankle, T.bodyFootRadius, toe, T.bodyFootRadius)
+                cap(ankle, P.foot, CGPoint(x: ankle.x + side * P.footLength * sw, y: ankle.y), P.foot)
             }
         }
         let armParts = [Limb.leftUpperArm, .leftForearm, .rightUpperArm, .rightForearm].flatMap { limbs[$0] ?? [] }
         return FigureGeometry(parts: parts, limbs: limbs, unit: sw, neck: neck, hasLegs: hasLegs,
-                              armParts: armParts, head: head, chest: chest, hipsSeen: hipsSeen)
+                              armParts: armParts, head: head, chest: chest, hipsSeen: hipsSeen,
+                              pelvis: pelvis, down: down)
     }
 
     /// The pose sized into `size`, plus the transform from the pose's aspect space (x * aspect, y) to the view.
@@ -389,6 +425,7 @@ struct FigureGeometry {
         g.neck = t.apply(neck)
         g.head = t.apply(head)
         g.chest = t.apply(chest)
+        g.pelvis = t.apply(pelvis)
         return g
     }
 
@@ -427,7 +464,7 @@ struct FigureGeometry {
     private func united(_ context: GraphicsContext, grow: CGFloat, colour: Color, blend: GraphicsContext.BlendMode = .normal) {
         var c = context
         c.blendMode = blend
-        let fillet = PoseyTheme.bodyFillet * unit
+        let fillet = PuppetTuning.fillet * unit
         let k = PuppetTuning.closing * unit
         if k >= 1 {
             // Erode by about k: a blur of k / 1.2 thresholded at 0.88 moves a straight edge in by about k.
@@ -462,7 +499,8 @@ struct FigureGeometry {
                               startPoint: CGPoint(x: box.midX, y: box.minY), endPoint: CGPoint(x: box.midX, y: box.maxY))
             : .color(tint)
 
-        context.drawLayer { l in
+        context.drawLayer { whole in
+        whole.drawLayer { l in
             g.united(l, grow: 0, colour: .white)
             var pour = l
             pour.blendMode = .sourceIn
@@ -480,15 +518,18 @@ struct FigureGeometry {
                 // Arms over the body: alpha so that body + arms reaches armA.
                 var arms = p
                 arms.opacity = max(0, min(1, (armA - bodyA) / max(0.001, 1 - bodyA)))
-                fill(g.armParts, in: arms, grow: 0, colour: pink ? PoseyTheme.silhouette : tint)
+                // One layer, opacity applied once, so overlapping capsules do not darken at the joints.
+                arms.drawLayer { a in fill(g.armParts, in: a, grow: 0, colour: pink ? PoseyTheme.silhouette : tint) }
             }
         }
 
         if edge > 0 {
-            context.drawLayer { l in
+            whole.drawLayer { l in
                 g.united(l, grow: edge, colour: tint)
                 g.united(l, grow: 0, colour: .white, blend: .destinationOut)
             }
+        }
+        if !g.hipsSeen { fadeGuessedWaist(g, in: whole) }
         }
     }
 
@@ -500,8 +541,9 @@ struct FigureGeometry {
         var body = c
         body.opacity = 0.5
         g.united(body, grow: 0, colour: PoseyTheme.silhouette)
-        fill(g.armParts, in: c, grow: max(1, 0.06 * g.unit), colour: PoseyTheme.ground)
-        fill(g.armParts, in: c, grow: 0, colour: PoseyTheme.ink)
+        let arm = PuppetTuning.pictogramArmGrow * g.unit
+        fill(g.armParts, in: c, grow: arm + max(1, 0.05 * g.unit), colour: PoseyTheme.ground)
+        fill(g.armParts, in: c, grow: arm, colour: PoseyTheme.ink)
     }
 
     /// The pictogram framed to fill `size`: head to waist when the hips were not seen, the whole body otherwise.
@@ -556,8 +598,9 @@ struct FigureGeometry {
         let pink = tint == PoseyTheme.silhouette
         let box = g.bounds(grow: 0)
 
-        // Fill: the gradient (or flash colour) poured into the united shape, then the inner shade.
-        var fill = context
+        context.drawLayer { whole in
+        // Fill: the gradient (or flash colour) poured into the united shape.
+        var fill = whole
         fill.opacity = opacity
         fill.drawLayer { l in
             g.united(l, grow: 0, colour: .white)
@@ -568,36 +611,30 @@ struct FigureGeometry {
                                   startPoint: CGPoint(x: box.midX, y: box.minY), endPoint: CGPoint(x: box.midX, y: box.maxY))
                 : .color(tint)
             pour.fill(Path(box.insetBy(dx: -4, dy: -4)), with: shading)
-            if pink {
-                // Shade near the edge: the shade colour everywhere inside, with a blurred, eroded copy punched out.
-                var shade = l
-                shade.blendMode = .sourceAtop
-                shade.opacity = PoseyTheme.bodyShadeOpacity
-                shade.drawLayer { s in
-                    s.fill(Path(box.insetBy(dx: -4, dy: -4)), with: .color(PoseyTheme.bodyShade))
-                    var punch = s
-                    punch.blendMode = .destinationOut
-                    punch.addFilter(.blur(radius: max(0.5, 0.0625 * g.unit)))
-                    punch.drawLayer { e in g.fillParts(e, grow: -0.125 * g.unit) }
-                }
-            }
+            // (The inner shade is dropped: it made the slimmer figure read as a blob again.)
         }
 
-        // Rim: a thin near-white ring just inside the edge.
-        var rim = context
-        rim.opacity = PoseyTheme.bodyRimOpacity
-        rim.drawLayer { l in
-            g.united(l, grow: 0, colour: PoseyTheme.bodyRim)
-            g.united(l, grow: -PoseyTheme.bodyRimWidth, colour: .white, blend: .destinationOut)
-        }
+        // (The theme's near-white rim is dropped: after the closing it broke up on slim arms.)
 
         // Edge: solid, outside the shape, at full strength.
         if edge > 0 {
-            context.drawLayer { l in
+            whole.drawLayer { l in
                 g.united(l, grow: edge, colour: tint)
                 g.united(l, grow: 0, colour: .white, blend: .destinationOut)
             }
         }
+        if !g.hipsSeen { fadeGuessedWaist(g, in: whole) }
+        }
+    }
+
+    /// With guessed hips the torso has no real bottom: fade it out instead of ending in a round blob.
+    static func fadeGuessedWaist(_ g: FigureGeometry, in context: GraphicsContext) {
+        typealias P = PuppetTuning
+        var fade = context
+        fade.blendMode = .destinationOut
+        let a = CGPoint(x: g.pelvis.x + g.down.dx * P.fadeStart * g.unit, y: g.pelvis.y + g.down.dy * P.fadeStart * g.unit)
+        let b = CGPoint(x: g.pelvis.x + g.down.dx * P.fadeEnd * g.unit, y: g.pelvis.y + g.down.dy * P.fadeEnd * g.unit)
+        fade.fill(Path(g.bounds(grow: g.unit)), with: .linearGradient(Gradient(colors: [.clear, .white]), startPoint: a, endPoint: b))
     }
 }
 

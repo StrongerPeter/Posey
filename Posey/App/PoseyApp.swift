@@ -32,7 +32,11 @@ struct RootView: View {
         GeometryReader { geo in
             ZStack {
                 PoseyTheme.ground.ignoresSafeArea()
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-poseyGallery") { PuppetGallery() } else { content }
+                #else
                 content
+                #endif
             }
             .onAppear { model.screenAspect = geo.size.width / max(1, geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) }
         }
