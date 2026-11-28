@@ -16,6 +16,7 @@ public struct LearningScreen: View {
     }
 
     private var clamped: Double { min(1, max(0, progress)) }
+    private var percent: Int { Int((clamped * 100).rounded()) }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -27,32 +28,32 @@ public struct LearningScreen: View {
             VStack(alignment: .leading, spacing: PoseyTheme.unit * 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Learning the moves")
-                        .font(PoseyTheme.displayFont(size: 30))
+                        .font(PoseyTheme.bodyFont(size: PoseyTheme.titleSize, weight: .bold))
                         .foregroundStyle(PoseyTheme.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Spacer(minLength: PoseyTheme.unit)
-                    Text("\(Int((clamped * 100).rounded()))%")
-                        .font(PoseyTheme.bodyFont(size: 20))
+                    Text("\(percent)%")
+                        .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .medium))
                         .monospacedDigit()
-                        .foregroundStyle(PoseyTheme.ink.opacity(0.7))
+                        .foregroundStyle(PoseyTheme.inkMuted)
                         .contentTransition(.numericText(value: clamped))
                 }
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule().fill(PoseyTheme.line)
-                        Capsule().fill(PoseyTheme.accent)
-                            .frame(width: max(8, proxy.size.width * clamped))
+                        Capsule().fill(PoseyTheme.ink)
+                            .frame(width: max(PoseyTheme.progressHeight, proxy.size.width * clamped))
                     }
                 }
-                .frame(height: 8)
+                .frame(height: PoseyTheme.progressHeight)
             }
-            .padding(.horizontal, PoseyTheme.unit * 3)
+            .padding(.horizontal, PoseyTheme.margin)
             .padding(.bottom, PoseyTheme.unit * 6)
-            .animation(.easeOut(duration: 0.3), value: clamped)
+            .animation(.easeOut(duration: PoseyTheme.standard), value: clamped)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Learning the moves")
-            .accessibilityValue("\(Int((clamped * 100).rounded())) percent")
+            .accessibilityValue("\(percent) percent")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PoseyTheme.ground.ignoresSafeArea())

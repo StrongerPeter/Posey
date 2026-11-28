@@ -155,10 +155,14 @@ final class DanceRun: ObservableObject {
         phase = .finished
     }
 
-    /// The next few moves' poses, for the "coming up" strip.
-    func upcoming(after time: Double, count: Int = 3) -> [PoseFrame] {
-        moves.lazy.filter { $0.time > time }.prefix(count).map { self.dance.timeline.frame(at: $0.time) }
-    }
+    /// Each move's reference pose, for the moves lane.
+    private(set) lazy var movePoses: [PoseFrame] = moves.map { dance.timeline.frame(at: $0.time) }
+
+    /// The usual time between moves: the lane travels one gap in this long.
+    private(set) lazy var secondsPerGap: Double = {
+        let gaps = zip(moves.dropFirst(), moves).map { $0.time - $1.time }.sorted()
+        return gaps.isEmpty ? 0.8 : max(0.4, gaps[gaps.count / 2])
+    }()
 
     var progress: Double { endTime > 0 ? min(1, max(0, songTime / endTime)) : 0 }
 }

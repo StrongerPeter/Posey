@@ -6,8 +6,8 @@ import PoseyDesign
 
 // MARK: - Results
 
-/// The score, Perfect / Good / Miss counts, longest combo, best and toughest move as mini figures, and three buttons:
-/// Challenge a friend (primary), Go again, Pick another.
+/// "Your score" and the score; one card with Perfect / Good / Miss / Longest combo; Best move and Needs work figures;
+/// then Challenge a friend, with Go again and Pick another as quiet actions under it.
 public struct ResultsScreen: View {
     public var summary: ScoreSummary
     public var bestPose: PoseFrame?
@@ -27,14 +27,13 @@ public struct ResultsScreen: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: PoseyTheme.unit * 4) {
-                // The hero: the score.
+            VStack(alignment: .leading, spacing: PoseyTheme.unit * 3) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Your score")
-                        .font(PoseyTheme.bodyFont(size: 17))
-                        .foregroundStyle(PoseyTheme.ink.opacity(0.7))
+                        .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .medium))
+                        .foregroundStyle(PoseyTheme.inkMuted)
                     CountingNumber(value: shown)
-                        .font(PoseyTheme.displayFont(size: 96))
+                        .font(PoseyTheme.displayFont(size: PoseyTheme.resultsScoreSize))
                         .foregroundStyle(PoseyTheme.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
@@ -43,101 +42,91 @@ public struct ResultsScreen: View {
                 .accessibilityLabel("Your score \(summary.total.grouped)")
                 .padding(.top, PoseyTheme.unit * 3)
 
-                HStack(alignment: .top, spacing: 0) {
-                    count(summary.perfect, "Perfect", PoseyTheme.perfect)
-                    count(summary.good, "Good", PoseyTheme.good)
-                    count(summary.miss, "Miss", PoseyTheme.miss)
-                    count(summary.longestCombo, "Best combo", PoseyTheme.ink, prefix: "×")
+                VStack(spacing: 0) {
+                    countRow("Perfect", summary.perfect.grouped, PoseyTheme.perfect)
+                    hairline
+                    countRow("Good", summary.good.grouped, PoseyTheme.good)
+                    hairline
+                    countRow("Miss", summary.miss.grouped, PoseyTheme.miss)
+                    hairline
+                    countRow("Longest combo", "×\(summary.longestCombo)", PoseyTheme.ink)
                 }
+                .padding(.horizontal, PoseyTheme.unit * 2)
+                .background(RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous).fill(PoseyTheme.card))
 
                 if bestPose != nil || worstPose != nil {
-                    HStack(spacing: PoseyTheme.unit * 1.5) {
-                        if let bestPose {
-                            moveCard(pose: bestPose, label: "Best move", event: summary.bestMove,
-                                     tint: PoseyTheme.perfect, mood: .happy)
-                        }
-                        if let worstPose {
-                            moveCard(pose: worstPose, label: "Toughest move", event: summary.worstMove,
-                                     tint: PoseyTheme.miss, mood: .sad)
-                        }
+                    HStack(alignment: .top, spacing: PoseyTheme.unit * 2) {
+                        if let bestPose { moveFigure(bestPose, "Best move") }
+                        if let worstPose { moveFigure(worstPose, "Needs work") }
                     }
                 }
             }
-            .padding(.horizontal, PoseyTheme.unit * 3)
+            .padding(.horizontal, PoseyTheme.margin)
             .padding(.bottom, PoseyTheme.unit * 3)
         }
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: PoseyTheme.unit * 1.25) {
+            VStack(spacing: PoseyTheme.unit) {
                 Button("Challenge a friend", action: onChallenge)
                     .buttonStyle(PoseyButtonStyle(.primary))
-                HStack(spacing: PoseyTheme.unit * 1.25) {
-                    Button("Go again", action: onAgain).buttonStyle(PoseyButtonStyle(.secondary))
-                    Button("Pick another", action: onPickAnother).buttonStyle(PoseyButtonStyle(.secondary))
+                HStack(spacing: PoseyTheme.unit * 3) {
+                    Button("Go again", action: onAgain).buttonStyle(PoseyButtonStyle(.quiet))
+                    Button("Pick another", action: onPickAnother).buttonStyle(PoseyButtonStyle(.quiet))
                 }
             }
-            .padding(.horizontal, PoseyTheme.unit * 3)
-            .padding(.top, PoseyTheme.unit * 1.5)
-            .padding(.bottom, PoseyTheme.unit)
+            .padding(.horizontal, PoseyTheme.margin)
+            .padding(.top, PoseyTheme.unit * 2)
             .background(PoseyTheme.ground)
         }
         .background(PoseyTheme.ground.ignoresSafeArea())
         .onAppear {
             if reduceMotion { shown = Double(summary.total) } else {
-                withAnimation(.easeOut(duration: 1.1)) { shown = Double(summary.total) }
+                withAnimation(.easeOut(duration: PoseyTheme.standard * 3)) { shown = Double(summary.total) }
             }
         }
         .onChange(of: summary.total) { _, new in shown = Double(new) }
     }
 
-    private func count(_ n: Int, _ label: String, _ colour: Color, prefix: String = "") -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(prefix + n.grouped)
-                .font(PoseyTheme.displayFont(size: 30))
-                .monospacedDigit()
+    private var hairline: some View {
+        Rectangle().fill(PoseyTheme.line).frame(height: 1)
+    }
+
+    private func countRow(_ name: String, _ value: String, _ colour: Color) -> some View {
+        HStack {
+            Text(name)
+                .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
                 .foregroundStyle(colour)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(label)
-                .font(PoseyTheme.bodyFont(size: 14))
-                .foregroundStyle(PoseyTheme.ink.opacity(0.65))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+            Spacer(minLength: PoseyTheme.unit)
+            Text(value)
+                .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(PoseyTheme.ink)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: PoseyTheme.boardRowHeight)
         .accessibilityElement(children: .combine)
     }
 
-    private func moveCard(pose: PoseFrame, label: String, event: ScoreEvent?, tint: Color, mood: PoseyMood) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous)
-        return VStack(alignment: .leading, spacing: PoseyTheme.unit) {
-            FittedFigure(pose: pose, tint: tint, opacity: 0.85, mood: mood)
+    private func moveFigure(_ pose: PoseFrame, _ label: String) -> some View {
+        VStack(spacing: PoseyTheme.unit) {
+            FittedFigure(pose: pose, tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity)
                 .frame(maxWidth: .infinity)
-                .frame(height: 190)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label)
-                    .font(PoseyTheme.bodyFont(size: 15))
-                    .foregroundStyle(PoseyTheme.ink.opacity(0.7))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                if let event {
-                    Text(event.rating.word)
-                        .font(PoseyTheme.displayFont(size: 22))
-                        .foregroundStyle(event.rating.colour)
-                }
-            }
+                .frame(height: PoseyTheme.moveFigureHeight)
+                .padding(.vertical, PoseyTheme.unit * 2)
+                .background(RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous).fill(PoseyTheme.card))
+            Text(label)
+                .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .medium))
+                .foregroundStyle(PoseyTheme.inkMuted)
+                .lineLimit(1)
         }
-        .padding(PoseyTheme.unit * 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(PoseyTheme.card))
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: - Challenge
 
-/// The challenge card: "Beat 8,420", the dance code, Posey over a frame of the video, and buttons: Share and See the
-/// board. Done sits top right.
+/// The challenge card (9:16): the take's last frame frozen and dimmed, "Beat 8,420" across the middle, "posey" bottom
+/// left and the code bottom right. Share and See the board under it; Done top right.
 public struct ChallengeScreen: View {
     public var score: Int
     public var code: String
@@ -147,7 +136,7 @@ public struct ChallengeScreen: View {
     public var onBoard: () -> Void
     public var onDone: () -> Void
 
-    @State private var thumb: UIImage?
+    @State private var frame: UIImage?
 
     public init(score: Int, code: String, pose: PoseFrame?, videoURL: URL?,
                 onShare: @escaping () -> Void, onBoard: @escaping () -> Void, onDone: @escaping () -> Void) {
@@ -159,17 +148,11 @@ public struct ChallengeScreen: View {
         VStack(spacing: PoseyTheme.unit * 2) {
             HStack {
                 Spacer()
-                Button("Done", action: onDone)
-                    .font(PoseyTheme.bodyFont(size: 17))
-                    .foregroundStyle(PoseyTheme.ink.opacity(0.8))
-                    .padding(.vertical, PoseyTheme.unit)
-                    .padding(.leading, PoseyTheme.unit * 2)
-                    .contentShape(Rectangle())
-                    .buttonStyle(PressStyle(scale: 0.94))
+                Button("Done", action: onDone).buttonStyle(PoseyButtonStyle(.quiet))
             }
             card
-                .frame(maxHeight: .infinity)
-            VStack(spacing: PoseyTheme.unit * 1.25) {
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: PoseyTheme.unit) {
                 Button(action: onShare) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
@@ -178,62 +161,58 @@ public struct ChallengeScreen: View {
                     .buttonStyle(PoseyButtonStyle(.secondary))
             }
         }
-        .padding(.horizontal, PoseyTheme.unit * 3)
+        .padding(.horizontal, PoseyTheme.margin)
         .padding(.bottom, PoseyTheme.unit)
         .background(PoseyTheme.ground.ignoresSafeArea())
         .task(id: videoURL) {
-            guard let videoURL else { thumb = nil; return }
-            thumb = await VideoThumbs.shared.load(videoURL).image
+            guard let videoURL else { frame = nil; return }
+            frame = await VideoThumbs.shared.lastFrame(videoURL)
         }
     }
 
     private var card: some View {
-        let shape = RoundedRectangle(cornerRadius: PoseyTheme.radius * 1.4, style: .continuous)
-        return Color.clear
-            .aspectRatio(4.0 / 5.0, contentMode: .fit)
-            .frame(maxWidth: .infinity)
+        Color.clear
+            .aspectRatio(9.0 / 16.0, contentMode: .fit)
             .overlay {
-                ZStack {
-                    PoseyTheme.card
-                    if let thumb {
-                        Image(uiImage: thumb).resizable().scaledToFill()
-                            .opacity(0.45)
-                    }
-                    LinearGradient(colors: [PoseyTheme.ground.opacity(0.1), PoseyTheme.ground.opacity(0.9)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-            }
-            .overlay {
-                VStack(alignment: .leading, spacing: PoseyTheme.unit) {
-                    Text("Posey")
-                        .font(PoseyTheme.displayFont(size: 20))
-                        .foregroundStyle(PoseyTheme.accent)
-                    FittedFigure(pose: pose ?? PoseySamples.poses[3], tint: PoseyTheme.silhouette,
-                                 opacity: PoseyTheme.silhouetteOpacity + 0.2, mood: .happy)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Text("Beat \(score.grouped)")
-                        .font(PoseyTheme.displayFont(size: 60))
-                        .monospacedDigit()
-                        .foregroundStyle(PoseyTheme.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    HStack(spacing: PoseyTheme.unit * 1.5) {
-                        Text("Code")
-                            .font(PoseyTheme.bodyFont(size: 15))
-                            .foregroundStyle(PoseyTheme.ink.opacity(0.7))
-                        Text(code.uppercased())
-                            .font(PoseyTheme.displayFont(size: 26))
-                            .monospacedDigit()
-                            .tracking(6)
-                            .foregroundStyle(PoseyTheme.ink)
-                            .padding(.horizontal, PoseyTheme.unit * 2)
-                            .padding(.vertical, PoseyTheme.unit * 0.75)
-                            .overlay(Capsule().strokeBorder(PoseyTheme.ink.opacity(0.35), lineWidth: 1.5))
+                GeometryReader { proxy in
+                    // Sizes are written for a 1080 x 1920 card; scale them to this one.
+                    let s = proxy.size.width / 1080
+                    ZStack {
+                        PoseyTheme.ground
+                        if let frame {
+                            Image(uiImage: frame).resizable().scaledToFill()
+                                .frame(width: proxy.size.width, height: proxy.size.height)
+                                .clipped()
+                        } else {
+                            FittedFigure(pose: pose ?? PoseySamples.poses[3], tint: PoseyTheme.silhouette,
+                                         opacity: PoseyTheme.silhouetteOpacity, framing: .steady)
+                                .padding(PoseyTheme.endCardMargin * s)
+                        }
+                        PoseyTheme.endCardDim
+                        HardShadowText(text: "Beat \(score.grouped)",
+                                       font: PoseyTheme.displayFont(size: PoseyTheme.endCardBeatSize * s),
+                                       colour: PoseyTheme.ink,
+                                       shadowY: PoseyTheme.ratingShadowY * max(1, s * 2))
+                            .padding(.horizontal, PoseyTheme.endCardMargin * s)
+                        VStack {
+                            Spacer()
+                            HStack(alignment: .lastTextBaseline) {
+                                Text("posey")
+                                    .font(PoseyTheme.displayFont(size: PoseyTheme.endCardCodeSize * s))
+                                    .foregroundStyle(PoseyTheme.silhouette)
+                                Spacer(minLength: PoseyTheme.unit)
+                                Text(code.uppercased())
+                                    .font(PoseyTheme.displayFont(size: PoseyTheme.endCardCodeSize * s))
+                                    .foregroundStyle(PoseyTheme.ink)
+                            }
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        }
+                        .padding(PoseyTheme.endCardMargin * s)
                     }
                 }
-                .padding(PoseyTheme.unit * 3)
             }
-            .clipShape(shape)
+            .clipShape(RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Beat \(score.grouped). Code \(code.map(String.init).joined(separator: " "))")
     }
@@ -241,8 +220,7 @@ public struct ChallengeScreen: View {
 
 // MARK: - Board
 
-/// The friends board for this dance, highest first. The row marked `isYou` is highlighted, and the heading says
-/// where you came.
+/// The friends board for this dance, highest first: rank, name, score. Your row is filled and named "You".
 public struct BoardScreen: View {
     public var rows: [BoardRow]
     public var onAgain: () -> Void
@@ -265,10 +243,10 @@ public struct BoardScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: PoseyTheme.unit * 3) {
                 Text(heading)
-                    .font(PoseyTheme.displayFont(size: 48))
+                    .font(PoseyTheme.bodyFont(size: PoseyTheme.titleSize, weight: .bold))
                     .foregroundStyle(PoseyTheme.ink)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, PoseyTheme.unit * 3)
                 VStack(spacing: PoseyTheme.unit) {
@@ -277,55 +255,45 @@ public struct BoardScreen: View {
                     }
                 }
             }
-            .padding(.horizontal, PoseyTheme.unit * 3)
+            .padding(.horizontal, PoseyTheme.margin)
             .padding(.bottom, PoseyTheme.unit * 3)
         }
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: PoseyTheme.unit * 1.25) {
-                Button("Done", action: onDone).buttonStyle(PoseyButtonStyle(.secondary))
-                    .frame(maxWidth: 140)
+            VStack(spacing: PoseyTheme.unit) {
                 Button("Go again", action: onAgain).buttonStyle(PoseyButtonStyle(.primary))
+                Button("Done", action: onDone).buttonStyle(PoseyButtonStyle(.quiet))
             }
-            .padding(.horizontal, PoseyTheme.unit * 3)
-            .padding(.top, PoseyTheme.unit * 1.5)
-            .padding(.bottom, PoseyTheme.unit)
+            .padding(.horizontal, PoseyTheme.margin)
+            .padding(.top, PoseyTheme.unit * 2)
             .background(PoseyTheme.ground)
         }
         .background(PoseyTheme.ground.ignoresSafeArea())
     }
 
     private func row(_ rank: Int, _ row: BoardRow) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous)
-        let leader = rank == 1
-        return HStack(spacing: PoseyTheme.unit * 2) {
+        HStack(spacing: PoseyTheme.unit * 2) {
             Text("\(rank)")
-                .font(PoseyTheme.displayFont(size: 20))
+                .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(row.isYou ? PoseyTheme.accent : PoseyTheme.ink.opacity(0.5))
-                .frame(width: 28, alignment: .leading)
-            Text(row.name)
-                .font(row.isYou ? PoseyTheme.displayFont(size: 20) : PoseyTheme.bodyFont(size: 19))
+                .foregroundStyle(PoseyTheme.inkMuted)
+                .frame(minWidth: PoseyTheme.unit * 3, alignment: .leading)
+            Text(row.isYou ? "You" : row.name)
+                .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: row.isYou ? .bold : .regular))
                 .foregroundStyle(PoseyTheme.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: PoseyTheme.unit)
             Text(row.score.grouped)
-                .font(leader || row.isYou ? PoseyTheme.displayFont(size: 22) : PoseyTheme.bodyFont(size: 20))
+                .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(PoseyTheme.ink)
                 .lineLimit(1)
         }
-        .padding(.horizontal, PoseyTheme.unit * 2.5)
-        .frame(minHeight: 64)
-        .background {
-            if row.isYou {
-                shape.fill(PoseyTheme.accent.opacity(0.16))
-                    .overlay(shape.strokeBorder(PoseyTheme.accent, lineWidth: 1.5))
-            } else {
-                shape.fill(PoseyTheme.card)
-            }
-        }
+        .padding(.horizontal, PoseyTheme.unit * 2)
+        .frame(minHeight: PoseyTheme.boardRowHeight)
+        .background(RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
+            .fill(row.isYou ? PoseyTheme.boardYouFill : PoseyTheme.card))
         .accessibilityElement(children: .combine)
     }
 

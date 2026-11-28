@@ -17,13 +17,13 @@ struct DanceScreen: View {
             TimelineView(.animation) { _ in
                 let t = max(0, run.songTime)
                 let sinceEvent = t - run.lastEventAt
-                let lit = sinceEvent >= 0 && sinceEvent < 0.4 ? run.lastEvent?.rating : nil
+                let lit = sinceEvent >= 0 && sinceEvent < PoseyTheme.silhouetteFlash ? run.lastEvent?.rating : nil
                 let pose = run.dance.timeline.frame(at: min(t, run.endTime))
                 ZStack {
                     silhouette(time: t, pose: pose, lit: lit)
                         .ignoresSafeArea()
                     DanceHUD(score: run.score, combo: run.combo, lastEvent: run.lastEvent,
-                             progress: run.progress, upcoming: run.upcoming(after: t))
+                             progress: run.progress, lane: lane(at: t), secondsPerGap: run.secondsPerGap)
                 }
             }
 
@@ -54,20 +54,30 @@ struct DanceScreen: View {
         .persistentSystemOverlays(.hidden)
     }
 
+    private func lane(at t: Double) -> [LaneMove] {
+        var out: [LaneMove] = []
+        for (i, move) in run.moves.enumerated() where move.time > t - 0.15 {
+            out.append(LaneMove(id: move.index, pose: run.movePoses[i], previousPose: i > 0 ? run.movePoses[i - 1] : nil, secondsUntil: move.time - t))
+            if out.count == 7 { break }
+        }
+        return out
+    }
+
     @ViewBuilder private func silhouette(time: Double, pose: PoseFrame, lit: Rating?) -> some View {
-        let tint: Color = {
+        let tint: Color = lit == .perfect ? PoseyTheme.perfect : (lit == .good ? PoseyTheme.good : PoseyTheme.silhouette)
+        let opacity: Double = {
             switch lit {
-            case .perfect: return PoseyTheme.perfect
-            case .good: return PoseyTheme.good
-            default: return PoseyTheme.silhouette
+            case .perfect, .good: return PoseyTheme.silhouetteFlashOpacity
+            case .miss: return PoseyTheme.silhouetteMissOpacity
+            case nil: return PoseyTheme.silhouetteOpacity
             }
         }()
-        let mood: PoseyMood = lit == .perfect ? .happy : (lit == .miss ? .sad : .neutral)
+        let mood: PoseyMood = .neutral
         if let masks = run.dance.silhouette {
             SilhouetteCutout(masks: masks, time: time, pose: pose, fit: run.fit, tint: tint,
-                             opacity: PoseyTheme.silhouetteOpacity, mood: mood)
+                             opacity: opacity, mood: mood)
         } else {
-            SilhouetteFigure(pose: pose, fit: run.fit, tint: tint, opacity: PoseyTheme.silhouetteOpacity, mood: mood)
+            SilhouetteFigure(pose: pose, fit: run.fit, tint: tint, opacity: opacity, mood: mood)
         }
     }
 }

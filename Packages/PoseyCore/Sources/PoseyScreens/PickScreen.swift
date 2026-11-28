@@ -32,7 +32,7 @@ public struct PickScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: PoseyTheme.unit * 3) {
                 Text("Pick a dance")
-                    .font(PoseyTheme.displayFont(size: 40))
+                    .font(PoseyTheme.bodyFont(size: PoseyTheme.titleSize, weight: .bold))
                     .foregroundStyle(PoseyTheme.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -47,7 +47,7 @@ public struct PickScreen: View {
                     }
                 }
             }
-            .padding(.horizontal, PoseyTheme.unit * 2.5)
+            .padding(.horizontal, PoseyTheme.margin)
             .padding(.bottom, PoseyTheme.unit * 4)
         }
         .scrollIndicators(.hidden)
@@ -78,13 +78,13 @@ public struct PickScreen: View {
                                 ProgressView().tint(PoseyTheme.onAccent)
                             } else {
                                 Image(systemName: "plus")
-                                    .font(PoseyTheme.displayFont(size: 26))
+                                    .font(PoseyTheme.bodyFont(size: PoseyTheme.titleSize, weight: .semibold))
                                     .foregroundStyle(PoseyTheme.onAccent)
                             }
                         }
                         .frame(width: 64, height: 64)
                         Text(isCopying ? "Adding" : (copyFailed ? "Try another" : "Add from Photos"))
-                            .font(PoseyTheme.bodyFont(size: 17))
+                            .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .medium))
                             .foregroundStyle(PoseyTheme.ink)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
@@ -93,7 +93,7 @@ public struct PickScreen: View {
                     .padding(PoseyTheme.unit * 2)
                 }
                 .background(shape.fill(PoseyTheme.card))
-                .overlay(shape.strokeBorder(PoseyTheme.line, style: StrokeStyle(lineWidth: 1.5, dash: [6, 6])))
+                .overlay(shape.strokeBorder(PoseyTheme.line, style: StrokeStyle(lineWidth: PoseyTheme.hitFrameLine, dash: [PoseyTheme.unit * 0.75, PoseyTheme.unit * 0.75])))
                 .contentShape(shape)
         }
         .buttonStyle(PressStyle())
@@ -122,7 +122,7 @@ private struct DanceTile: View {
                     ZStack {
                         PoseyTheme.card
                         FittedFigure(pose: PoseySamples.poses[item.id.unicodeScalars.reduce(0) { $0 + Int($1.value) } % PoseySamples.poses.count],
-                                     tint: PoseyTheme.silhouette, opacity: 0.35)
+                                     tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteMissOpacity)
                             .padding(PoseyTheme.unit * 3)
                     }
                 }
@@ -135,17 +135,16 @@ private struct DanceTile: View {
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
-                        .font(PoseyTheme.bodyFont(size: 17))
-                        .fontWeight(.semibold)
+                        .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
                         .foregroundStyle(PoseyTheme.ink)
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
                         .multilineTextAlignment(.leading)
                     if let duration {
                         Text(Self.format(duration))
-                            .font(PoseyTheme.bodyFont(size: 14))
+                            .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize))
                             .monospacedDigit()
-                            .foregroundStyle(PoseyTheme.ink.opacity(0.7))
+                            .foregroundStyle(PoseyTheme.inkMuted)
                     }
                 }
                 .padding(PoseyTheme.unit * 1.5)
@@ -153,12 +152,11 @@ private struct DanceTile: View {
             .overlay(alignment: .topLeading) {
                 if item.isSample {
                     Text("Sample")
-                        .font(PoseyTheme.bodyFont(size: 12))
-                        .fontWeight(.semibold)
+                        .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .semibold))
                         .foregroundStyle(PoseyTheme.ink)
                         .padding(.horizontal, PoseyTheme.unit)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(PoseyTheme.ground.opacity(0.6)))
+                        .background(Capsule().fill(PoseyTheme.cardOverVideo))
                         .padding(PoseyTheme.unit * 1.25)
                 }
             }
@@ -170,7 +168,7 @@ private struct DanceTile: View {
             .accessibilityAddTraits(.isButton)
             .task(id: item.url) {
                 let loaded = await VideoThumbs.shared.load(item.url)
-                withAnimation(.easeOut(duration: 0.25)) {
+                withAnimation(.easeOut(duration: PoseyTheme.standard)) {
                     thumb = loaded.image
                     duration = loaded.duration
                 }
@@ -187,6 +185,25 @@ private struct DanceTile: View {
 @MainActor final class VideoThumbs {
     static let shared = VideoThumbs()
     private var cache: [URL: (image: UIImage?, duration: Double?)] = [:]
+
+    private var lastFrames: [URL: UIImage] = [:]
+
+    /// A frame about 0.8 s before the end: the take's last moment, for the challenge card.
+    func lastFrame(_ url: URL) async -> UIImage? {
+        if let hit = lastFrames[url] { return hit }
+        let asset = AVURLAsset(url: url)
+        guard let d = try? await asset.load(.duration), d.isNumeric else { return nil }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 1080, height: 1920)
+        generator.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
+        generator.requestedTimeToleranceAfter = .zero
+        let at = CMTime(seconds: max(0, d.seconds - 0.8), preferredTimescale: 600)
+        guard let result = try? await generator.image(at: at) else { return nil }
+        let image = UIImage(cgImage: result.image)
+        lastFrames[url] = image
+        return image
+    }
 
     func load(_ url: URL) async -> (image: UIImage?, duration: Double?) {
         if let hit = cache[url] { return hit }

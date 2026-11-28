@@ -27,9 +27,10 @@ public struct BoardRow: Identifiable, Hashable {
     }
 }
 
-/// Posey's two buttons: primary (filled accent) and secondary (quiet). Both sink a little under the finger.
+/// Posey's buttons. Primary: a pink capsule `buttonHeight` tall. Secondary: the same capsule in `card`.
+/// Quiet: text only, in `inkMuted`. All sink to `buttonPressedScale` under the finger.
 public struct PoseyButtonStyle: ButtonStyle {
-    public enum Kind: Sendable { case primary, secondary }
+    public enum Kind: Sendable { case primary, secondary, quiet }
     public var kind: Kind
     public init(_ kind: Kind = .primary) { self.kind = kind }
 
@@ -48,44 +49,42 @@ private struct PoseyButtonBody<Label: View>: View {
     var body: some View {
         let shape = Capsule(style: .continuous)
         label
-            .font(kind == .primary ? PoseyTheme.displayFont(size: 19) : PoseyTheme.bodyFont(size: 17))
-            .foregroundStyle(kind == .primary ? PoseyTheme.onAccent : PoseyTheme.ink)
+            .font(kind == .quiet ? PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .medium) : PoseyTheme.buttonFont)
+            .foregroundStyle(kind == .primary ? PoseyTheme.onAccent : (kind == .quiet ? PoseyTheme.inkMuted : PoseyTheme.ink))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, PoseyTheme.unit * 3)
-            .frame(maxWidth: .infinity, minHeight: kind == .primary ? 60 : 54)
+            .frame(maxWidth: kind == .quiet ? nil : .infinity, minHeight: kind == .quiet ? 44 : PoseyTheme.buttonHeight)
             .background {
-                if kind == .primary {
-                    shape.fill(PoseyTheme.accent)
-                } else {
-                    shape.fill(PoseyTheme.card).overlay(shape.strokeBorder(PoseyTheme.line, lineWidth: 1))
+                switch kind {
+                case .primary: shape.fill(PoseyTheme.accent)
+                case .secondary: shape.fill(PoseyTheme.card)
+                case .quiet: EmptyView()
                 }
             }
             .contentShape(shape)
-            .scaleEffect(isPressed && !reduceMotion ? 0.96 : 1)
-            .opacity(isEnabled ? (isPressed && reduceMotion ? 0.75 : 1) : 0.5)
-            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: isPressed)
+            .scaleEffect(isPressed && !reduceMotion ? PoseyTheme.buttonPressedScale : 1)
+            .opacity(isEnabled ? (isPressed && (reduceMotion || kind == .quiet) ? 0.6 : 1) : 0.5)
+            .animation(.easeOut(duration: PoseyTheme.quick), value: isPressed)
     }
 }
 
-/// Plain press feedback for tiles and text buttons.
+/// Plain press feedback for tiles.
 struct PressStyle: ButtonStyle {
-    var scale: CGFloat = 0.97
     func makeBody(configuration: Configuration) -> some View {
-        PressBody(label: configuration.label, isPressed: configuration.isPressed, scale: scale)
+        PressBody(label: configuration.label, isPressed: configuration.isPressed)
     }
 }
 
 private struct PressBody<Label: View>: View {
     let label: Label
     let isPressed: Bool
-    let scale: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         label
-            .scaleEffect(isPressed && !reduceMotion ? scale : 1)
-            .opacity(isPressed ? 0.85 : 1)
-            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: isPressed)
+            .scaleEffect(isPressed && !reduceMotion ? PoseyTheme.buttonPressedScale : 1)
+            .opacity(isPressed && reduceMotion ? 0.7 : 1)
+            .animation(.easeOut(duration: PoseyTheme.quick), value: isPressed)
     }
 }
 
@@ -123,10 +122,30 @@ extension Rating {
     }
 }
 
-/// A soft dark shadow that keeps type readable over live video.
 extension View {
-    func overVideo(_ radius: CGFloat = 8) -> some View {
-        shadow(color: PoseyTheme.ground.opacity(0.55), radius: radius, x: 0, y: 1)
+    /// The soft shadow for type drawn straight on the camera.
+    func overVideo() -> some View {
+        shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius, x: 0, y: PoseyTheme.videoShadowY)
+    }
+}
+
+/// The rating word treatment: a solid `ratingShadow` copy behind, offset down, no blur, the whole tilted.
+struct HardShadowText: View {
+    var text: String
+    var font: Font
+    var colour: Color
+    var shadowY: CGFloat = PoseyTheme.ratingShadowY
+    var tilt: Bool = true
+
+    var body: some View {
+        ZStack {
+            Text(text).foregroundStyle(PoseyTheme.ratingShadow).offset(y: shadowY)
+            Text(text).foregroundStyle(colour)
+        }
+        .font(font)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .rotationEffect(.degrees(tilt ? PoseyTheme.ratingTilt : 0))
     }
 }
 
@@ -140,22 +159,20 @@ public struct CountdownOverlay: View {
     public var body: some View {
         ZStack {
             if count >= 0 {
-                Text(count == 0 ? "Go" : "\(count)")
-                    .font(PoseyTheme.displayFont(size: count == 0 ? 150 : 220))
-                    .monospacedDigit()
-                    .foregroundStyle(count == 0 ? PoseyTheme.accent : PoseyTheme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .overVideo(24)
+                // No token for the countdown size: four rating words tall.
+                HardShadowText(text: count == 0 ? "Go" : "\(count)",
+                               font: PoseyTheme.displayFont(size: PoseyTheme.ratingWordSize * (count == 0 ? 2.6 : 4)),
+                               colour: count == 0 ? PoseyTheme.silhouette : PoseyTheme.ink,
+                               shadowY: PoseyTheme.ratingShadowY * 2)
                     .id(count)
                     .transition(reduceMotion
                         ? .opacity
-                        : .asymmetric(insertion: .scale(scale: 1.6).combined(with: .opacity),
-                                      removal: .scale(scale: 0.7).combined(with: .opacity)))
+                        : .asymmetric(insertion: .scale(scale: PoseyTheme.ratingPopScale * 1.3).combined(with: .opacity),
+                                      removal: .opacity))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.7), value: count)
+        .animation(.easeOut(duration: PoseyTheme.standard), value: count)
         .allowsHitTesting(false)
         .accessibilityElement()
         .accessibilityLabel(count > 0 ? "\(count)" : "Go")
@@ -167,7 +184,7 @@ public struct CountdownOverlay: View {
         @State var count = 3
         var body: some View {
             CountdownOverlay(count: count)
-                .background(PoseyTheme.ground)
+                .background(PoseyTheme.card)
                 .task {
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(1))
