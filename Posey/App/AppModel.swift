@@ -166,6 +166,14 @@ final class AppModel: ObservableObject {
 
     func clipPose(_ seconds: Double) -> (PoseFrame, PoseFit)? { run?.clipPose(at: seconds) }
 
+    /// The paywall's hero: the dance video itself, with the dancer's pose at any moment of it (normalised to the video).
+    var heroURL: URL? { dance?.videoURL }
+
+    func heroPose(_ seconds: Double) -> PoseFrame? {
+        guard let dance else { return nil }
+        return (run?.drawTimeline ?? dance.timeline).frame(at: seconds)
+    }
+
     /// The link on the share card: opens Posey on this dance with a score to beat.
     var link: URL {
         URL(string: "posey://d/\(code)?beat=\(summary?.total ?? 0)")!
