@@ -39,6 +39,20 @@ struct RootView: View {
                 #endif
             }
             .onAppear { model.screenAspect = geo.size.width / max(1, geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) }
+            #if DEBUG
+            // Debug only, for recording the screens in a simulator: `-poseyEnd` opens the end sequence with the sample
+            // result, `-poseyPick` picks the first trending dance (so the scanning screen plays).
+            .task {
+                let args = ProcessInfo.processInfo.arguments
+                if args.contains("-poseyEnd") {
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    model.showSampleEnd()
+                } else if args.contains("-poseyPick"), let first = model.trending.first?.item {
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    model.pick(first)
+                }
+            }
+            #endif
         }
         .sheet(isPresented: $sharing) {
             ShareSheet(items: shareItems)
@@ -106,7 +120,10 @@ extension AppModel {
     func showSampleEnd() {
         run?.cancel()
         run = nil
-        summary = PoseySamples.summary
+        // Matches the run used in the demo video: 4,000 with 7 Perfect, 7 Good, 3 Miss and a streak of 6.
+        let sample = PoseySamples.summary
+        summary = ScoreSummary(total: 4_000, perfect: 7, good: 7, miss: 3, longestCombo: 6,
+                               bestMove: sample.bestMove, worstMove: sample.worstMove, events: sample.events)
         takeURL = nil
         takeReady = false
         stage = .end
