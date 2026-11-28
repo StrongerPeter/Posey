@@ -336,9 +336,9 @@ public struct PaywallScreen: View {
 
     private var benefits: some View {
         VStack(alignment: .leading, spacing: PoseyTheme.unit * 1.25) {
-            benefit("Remove Posey from your videos", at: 0)
-            benefit("Unlimited dances", at: 1)
-            benefit("Practise at any speed", at: 2)
+            benefit("Remove the silhouette from your videos", at: 0)
+            benefit("Share to TikTok with no watermark", at: 1)
+            benefit("Unlimited dances", at: 2)
         }
         .frame(maxWidth: .infinity)
     }
@@ -592,7 +592,7 @@ private struct PaywallHero: View {
         }
         .animation(.easeOut(duration: PoseyTheme.standard), value: clip.ready)
         .accessibilityElement()
-        .accessibilityLabel("Your clip with Posey, then without")
+        .accessibilityLabel("The dance with the silhouette, then without")
         .accessibilityAddTraits(.isImage)
     }
 
@@ -616,7 +616,7 @@ private struct PaywallHero: View {
                     .scaleEffect(0.66 + 0.06 * left, anchor: .topLeading)
                     .opacity(left)
                 Spacer()
-                Sticker(text: "With Posey", fill: PoseyTheme.silhouette, ink: PoseyTheme.onAccent, tilt: 5)
+                Sticker(text: "With silhouette", fill: PoseyTheme.silhouette, ink: PoseyTheme.onAccent, tilt: 5)
                     .scaleEffect(0.66 + 0.06 * right, anchor: .topTrailing)
                     .opacity(right)
             }

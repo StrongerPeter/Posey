@@ -48,6 +48,8 @@ struct RootView: View {
             .task {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-poseyEnd") {
+                    // The paywall recording starts as a free player, whatever an earlier run bought.
+                    if args.contains("-poseyEndPaywall") { model.isPro = false }
                     try? await Task.sleep(nanoseconds: 1_200_000_000)
                     model.showSampleEnd()
                 } else if args.contains("-poseyPick"), let first = model.trending.first?.item {

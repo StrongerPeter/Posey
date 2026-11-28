@@ -66,8 +66,9 @@ public enum EndCue: Sendable, Hashable { case roll, slam, podiumStep, podiumTop,
 /// after a pause. 3. Your own clip in a tall window with Posey dancing over you, "Beat 8,420" and a QR code for `link`
 /// (stays). Pages advance by themselves; tap the right half to finish a page's animation and then skip, the left half
 /// to go back and replay. Until `takeReady` is true nothing but the pages and the segments is on screen (the screen is
-/// being recorded); then the window makes room for the "Posey overlay" switch and one button. Switching the overlay
-/// off is Pro: it opens the paywall, and once Pro, Posey breaks off the dancer.
+/// being recorded); then the "Remove silhouette" switch and one button come up over the foot of the video. Removing the
+/// silhouette is Pro: it opens the paywall, and once Pro, Posey breaks off the dancer. Until the clip arrives the page
+/// shows the dance video (`heroURL`) with Posey dancing on it, so the big video is never empty.
 public struct EndSequence: View {
     public var summary: ScoreSummary
     public var bestPose: PoseFrame?
@@ -179,14 +180,15 @@ public struct EndSequence: View {
             wipeStart = nil
         }
         .task(id: link) { qr = QRCode.image(for: link) }
-        .task(id: "\(page == 2)-\(clipURL?.absoluteString ?? "")-\(paywallUp)-\(sharing)") {
+        .task(id: "\(page == 2)-\(clipURL?.absoluteString ?? "")-\(heroURL?.absoluteString ?? "")-\(paywallUp)-\(sharing)") {
             guard page == 2 else { clip.pause(); return }
-            clip.load(clipURL)
+            if let clipURL { clip.load(clipURL) } else { clip.load(heroURL, range: PaywallScreen.heroRange) }
             if paywallUp || sharing { clip.pause() } else { clip.play() }
         }
         .onDisappear { clip.pause() }
         #if DEBUG
-        // Debug only, for screen recordings: `-poseyEndPaywall` opens the paywall about 2 s after the share card lands.
+        // Debug only, for screen recordings: `-poseyEndPaywall` turns "Remove silhouette" on about 2 s after the share
+        // card lands, which opens the paywall.
         .task(id: page == 2 && cardDone) {
             guard page == 2, cardDone, !isPro, ProcessInfo.processInfo.arguments.contains("-poseyEndPaywall") else { return }
             try? await Task.sleep(for: .seconds(2))
@@ -263,25 +265,26 @@ public struct EndSequence: View {
 
     private func cardPage(t: Double) -> some View {
         GeometryReader { proxy in
-            let aspect = min(0.75, max(0.3, screenAspect))
-            let h = min(proxy.size.height, proxy.size.width / aspect)
-            let w = h * aspect
-            let below = PoseyTheme.buttonHeight + Self.overlayRowHeight + PoseyTheme.unit * 3.5
-            let ready = actionsIn ? min(1, (proxy.size.height - below) / h) : 1
+            let w = proxy.size.width, h = proxy.size.height
+            let below = PoseyTheme.buttonHeight + Self.overlayRowHeight + PoseyTheme.unit * 2.5 + proxy.safeAreaInsets.bottom + PoseyTheme.unit
             let enter = Ease.back(min(1, max(0, (t - EndTiming.Card.figure.start) / EndTiming.Card.figure.length)))
             ZStack(alignment: .top) {
-                ShareWindow(clip: clip, clipPose: clipPose, score: summary.total, pose: pose, code: code, qr: qr,
+                // The video, big: edge to edge under the segments and down past the home indicator.
+                ShareWindow(clip: clip, clipPose: cardPose(aspect: Double(w / max(1, h + proxy.safeAreaInsets.bottom))),
+                            score: summary.total, pose: pose, code: code, qr: qr,
                             overlayOn: overlayOn, switchedAt: overlaySwitched, t: t,
+                            bottomInset: actionsIn ? below : proxy.safeAreaInsets.bottom,
                             onWordmarkHold: { removeAfterPurchase = false; onResetPro() })
-                    .frame(width: w, height: h)
-                    .clipShape(RoundedRectangle(cornerRadius: PoseyTheme.radius * 1.4, style: .continuous))
-                    .scaleEffect(ready * (0.9 + 0.1 * enter), anchor: .top)
+                    .frame(width: w, height: h + proxy.safeAreaInsets.bottom)
+                    .scaleEffect(0.94 + 0.06 * enter, anchor: .top)
                     .opacity(min(1, max(0, t / 0.15)))
+                    .animation(reduceMotion ? .easeOut(duration: PoseyTheme.standard) : .spring(response: 0.5, dampingFraction: 0.85), value: actionsIn)
                 chrome
-                    .frame(width: w * ready, height: h * ready, alignment: .topTrailing)
+                    .frame(maxWidth: .infinity, alignment: .topTrailing)
                     .opacity(actionsIn ? 1 : 0)
                     .allowsHitTesting(actionsIn)
                 actions
+                    .padding(.bottom, PoseyTheme.unit)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .opacity(actionsIn ? 1 : 0)
                     .offset(y: actionsIn ? 0 : PoseyTheme.unit * 6)
@@ -289,6 +292,18 @@ public struct EndSequence: View {
             }
             .frame(maxWidth: .infinity)
         }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    /// The player's clip and its poses; until it arrives, the dance video with the dancer's own poses, fitted the
+    /// way the clip layer fills the window (aspect fill).
+    private func cardPose(aspect: Double) -> (Double) -> (PoseFrame, PoseFit)? {
+        guard clipURL == nil, heroURL != nil, let heroPose else { return clipPose }
+        let video = 9.0 / 16
+        let fit = aspect < video
+            ? PoseFit(scaleX: video / aspect, scaleY: 1, offsetX: (1 - video / aspect) / 2, offsetY: 0)
+            : PoseFit(scaleX: 1, scaleY: aspect / video, offsetX: 0, offsetY: (1 - aspect / video) / 2)
+        return { t in heroPose(t).map { ($0, fit) } }
     }
 
     private static let overlayRowHeight: CGFloat = 52
@@ -322,12 +337,16 @@ public struct EndSequence: View {
                 FittedFigure(pose: pose, tint: PoseyTheme.silhouette, opacity: 1)
                     .frame(width: 26, height: 30)
                     .opacity(overlayOn ? 1 : 0.35)
-                Text("Posey overlay")
+                Text("Remove silhouette")
                     .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(PoseyTheme.ink)
                 if !isPro {
                     Label("Pro", systemImage: "lock.fill")
                         .font(PoseyTheme.bodyFont(size: 11, weight: .bold))
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(PoseyTheme.onAccent)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
@@ -335,14 +354,15 @@ public struct EndSequence: View {
                         .transition(.scale.combined(with: .opacity))
                 }
                 Spacer(minLength: PoseyTheme.unit)
-                Toggle("Posey overlay", isOn: Binding(get: { overlayOn }, set: { setOverlay($0) }))
+                // On removes the silhouette: the inverse of `overlayOn`.
+                Toggle("Remove silhouette", isOn: Binding(get: { !overlayOn }, set: { setOverlay(!$0) }))
                     .labelsHidden()
                     .tint(PoseyTheme.accent)
             }
             .padding(.leading, PoseyTheme.unit * 2)
             .padding(.trailing, PoseyTheme.unit * 1.5)
             .frame(height: Self.overlayRowHeight)
-            .background(Capsule(style: .continuous).fill(PoseyTheme.card))
+            .background(Capsule(style: .continuous).fill(PoseyTheme.cardOverVideo))
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isPro)
 
             Button("Share to TikTok") { onShare(isPro && !overlayOn) }
@@ -942,6 +962,8 @@ struct ShareWindow: View {
     var overlayOn: Bool
     var switchedAt: Date?
     var t: Double
+    /// Room kept at the foot for the controls laid over the video.
+    var bottomInset: CGFloat = 0
     var onWordmarkHold: () -> Void = {}
 
     var body: some View {
@@ -961,7 +983,7 @@ struct ShareWindow: View {
                 // Ground rising from the bottom so the words read on any room.
                 LinearGradient(colors: [PoseyTheme.ground.opacity(0), PoseyTheme.ground.opacity(0.86)],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(height: h * 0.44)
+                    .frame(height: h * 0.44 + bottomInset)
                     .opacity(scrim)
                     .allowsHitTesting(false)
 
@@ -989,7 +1011,7 @@ struct ShareWindow: View {
                     }
                 }
                 .padding(.horizontal, 22 * ui)
-                .padding(.bottom, 24 * ui)
+                .padding(.bottom, 24 * ui + bottomInset)
             }
             .frame(width: w, height: h)
             .clipped()
