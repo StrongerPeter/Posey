@@ -164,8 +164,33 @@ final class DanceRun: ObservableObject {
         phase = .finished
     }
 
+    /// The timeline as Posey is drawn from it: short dropouts held, then smoothed so the puppet does not jitter.
+    private(set) lazy var drawTimeline: PoseTimeline = DanceRun.smoothed(PoseHold.fill(dance.timeline))
+
     /// Each move's reference pose, for the moves lane.
-    private(set) lazy var movePoses: [PoseFrame] = moves.map { dance.timeline.frame(at: $0.time) }
+    private(set) lazy var movePoses: [PoseFrame] = moves.map { drawTimeline.frame(at: $0.time) }
+
+    /// A light weighted average over neighbouring frames (1-2-3-2-1), joint by joint, over frames where the joint is seen.
+    static func smoothed(_ timeline: PoseTimeline) -> PoseTimeline {
+        let frames = timeline.frames
+        let weights: [(Int, Double)] = [(-2, 1), (-1, 2), (0, 3), (1, 2), (2, 1)]
+        var out = frames
+        for i in frames.indices {
+            var joints: [Joint: JointPoint] = [:]
+            for (joint, here) in frames[i].joints {
+                var x = 0.0, y = 0.0, total = 0.0
+                for (offset, weight) in weights {
+                    let j = i + offset
+                    guard frames.indices.contains(j), let p = frames[j].seen(joint) else { continue }
+                    x += p.x * weight; y += p.y * weight; total += weight
+                }
+                joints[joint] = total > 0 && here.confidence >= PoseFrame.minConfidence
+                    ? JointPoint(x: x / total, y: y / total, confidence: here.confidence) : here
+            }
+            out[i].joints = joints
+        }
+        return PoseTimeline(duration: timeline.duration, frameRate: timeline.frameRate, aspect: timeline.aspect, frames: out)
+    }
 
     /// The usual time between moves: the lane travels one gap in this long.
     private(set) lazy var secondsPerGap: Double = {

@@ -226,7 +226,48 @@ public enum PoseyTheme {
     // MARK: App icon — decided
     // AppIcon-1024.png beside this file: Posey from the chest up, arms raised, white on
     // solid `silhouette` pink, no lettering. 1024 x 1024, square corners, no transparency.
-    // The wordmark is not chosen yet.
+
+    // MARK: Wordmark — decided
+    // "posey" in lower case, `displayFont`, `ink`, straight (no tilt, no shadow), with the
+    // letter o replaced by a solid oval in `silhouette` pink. The oval is the size of the
+    // face's own letter o: measure the o's width and the x-height from the font and use
+    // those; the fractions below (of the font size) are the fallback, taken from the
+    // design page's stand-in face. It sits on the baseline. Set live as text plus a shape,
+    // not as an image. Used on the challenge card (bottom left) and at the top of Pick a dance.
+
+    public static let wordmark = "posey"
+    public static let wordmarkOWidth: CGFloat = 0.74
+    public static let wordmarkOHeight: CGFloat = 0.56
+    /// Space either side of the oval, as a fraction of the font size.
+    public static let wordmarkOGap: CGFloat = 0.035
+
+    // MARK: Sounds — decided (files in Sounds/ beside this file; original, nothing to license)
+    // Percussion with no musical note, so it cannot clash with the song in the video.
+    // Mix them UNDER the video's sound at `soundVolume`. A Miss is silent.
+
+    /// Perfect: a clap with a short bright tail. 0.26 s.
+    public static let soundPerfect = "perfect.wav"
+    /// Good: a soft tick. 0.08 s.
+    public static let soundGood = "good.wav"
+    /// Every tenth move in a row without a Miss. 0.5 s.
+    public static let soundCombo = "combo.wav"
+    public static let comboSoundEvery = 10
+    /// As each Results row appears. 0.04 s.
+    public static let soundCount = "count.wav"
+    /// Once, when the Results score lands. 0.66 s.
+    public static let soundScore = "score.wav"
+    /// Playback volume for all of the above, with the video's sound at 1.
+    public static let soundVolume: Float = 0.6
+
+    // MARK: Haptics — decided
+    // The phone is propped up during the dance, so there are no haptics there.
+    //   Any button ................. UIImpactFeedbackGenerator(style: .light)
+    //   Choosing a video ........... UISelectionFeedbackGenerator
+    //   Learning the moves done .... UINotificationFeedbackGenerator, .success
+    //   During the dance ........... none
+    //   Each Results row appears ... UIImpactFeedbackGenerator(style: .soft)
+    //   The score lands ............ UIImpactFeedbackGenerator(style: .heavy), then .success
+    //   Challenge video saved ...... UINotificationFeedbackGenerator, .success
 
     // MARK: Shape and spacing — decided (progress height is placeholder)
 

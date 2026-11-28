@@ -310,11 +310,7 @@ private struct Wipe: View {
             let y = (1 - eased * 2) * h * 1.35
             ZStack {
                 PoseyTheme.silhouette
-                Text("posey")
-                    .font(PoseyTheme.displayFont(size: proxy.size.width * 0.32))
-                    .foregroundStyle(PoseyTheme.onAccent)
-                    .lineLimit(1)
-                    .fixedSize()
+                PoseyWordmark(size: proxy.size.width * 0.3, ink: PoseyTheme.onAccent, oval: PoseyTheme.ink)
             }
             .frame(width: proxy.size.width * 1.6, height: h * 1.5)
             .rotationEffect(.degrees(PoseyTheme.ratingTilt))
@@ -795,11 +791,7 @@ struct ShareCard: View {
                 VStack {
                     Spacer()
                     HStack(alignment: .bottom) {
-                        Text("posey")
-                            .font(PoseyTheme.displayFont(size: PoseyTheme.endCardCodeSize * s * 1.3))
-                            .foregroundStyle(PoseyTheme.silhouette)
-                            .lineLimit(1)
-                            .fixedSize()
+                        PoseyWordmark(size: PoseyTheme.endCardCodeSize * s * 1.3)
                             .offset(x: (1 - brand) * -w * 0.6)
                         Spacer(minLength: 0)
                         VStack(alignment: .trailing, spacing: 10 * s) {

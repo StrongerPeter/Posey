@@ -152,9 +152,7 @@ public struct ChallengeScreen: View {
                         VStack {
                             Spacer()
                             HStack(alignment: .lastTextBaseline) {
-                                Text("posey")
-                                    .font(PoseyTheme.displayFont(size: PoseyTheme.endCardCodeSize * s))
-                                    .foregroundStyle(PoseyTheme.silhouette)
+                                PoseyWordmark(size: PoseyTheme.endCardCodeSize * s)
                                 Spacer(minLength: PoseyTheme.unit)
                                 Text(code.uppercased())
                                     .font(PoseyTheme.displayFont(size: PoseyTheme.endCardCodeSize * s))

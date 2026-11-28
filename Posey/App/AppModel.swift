@@ -67,7 +67,7 @@ final class AppModel: ObservableObject {
         learnTask = Task { [weak self] in
             let result: Result<LearnedDance, Error> = await Task.detached(priority: .userInitiated) {
                 do {
-                    return .success(try await learner.learn(videoURL: url, silhouette: true) { p in
+                    return .success(try await learner.learn(videoURL: url, silhouette: false) { p in
                         Task { @MainActor [weak self] in self?.learnProgress = p }
                     })
                 } catch { return .failure(error) }
@@ -134,8 +134,8 @@ final class AppModel: ObservableObject {
         if let sample = items.first { pick(sample) }
     }
 
-    var bestPose: PoseFrame? { summary?.bestMove.flatMap { dance?.timeline.frame(at: $0.time) } }
-    var worstPose: PoseFrame? { summary?.worstMove.flatMap { dance?.timeline.frame(at: $0.time) } }
+    var bestPose: PoseFrame? { summary?.bestMove.flatMap { run?.drawTimeline.frame(at: $0.time) } }
+    var worstPose: PoseFrame? { summary?.worstMove.flatMap { run?.drawTimeline.frame(at: $0.time) } }
 
     /// Example friends for the demo board. Scores sit around a decent run so the climb is worth watching.
     let friends: [BoardRow] = [

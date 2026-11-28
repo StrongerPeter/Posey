@@ -1,5 +1,7 @@
 #if canImport(UIKit)
 import SwiftUI
+import UIKit
+import CoreText
 import PoseyCore
 import PoseyDesign
 
@@ -63,7 +65,10 @@ public struct FittedFigure: View {
     public var body: some View {
         Canvas { context, size in
             guard let framed = FigureGeometry.framed(pose, in: size, framing: framing, aspect: sourceAspect) else { return }
-            FigureGeometry.draw(framed.geometry, in: context, tint: tint, opacity: opacity, edge: PoseyTheme.silhouetteEdgeWidth)
+            // Small figures (pictograms, avatars) stay crisp: the united shape, solid, no finish.
+            let finish = size.height >= 80
+            FigureGeometry.draw(framed.geometry, in: context, tint: tint, opacity: opacity,
+                                edge: finish ? PoseyTheme.silhouetteEdgeWidth : 0, finish: finish)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -155,14 +160,15 @@ final class MaskImageCache {
     }
 }
 
-// MARK: - Geometry
+// MARK: - The puppet ("B Mascot")
 
+/// Posey's body for one pose: tapered capsules and circles, every size a fraction of shoulder width.
+/// Drawn united (blur + threshold) with the finish applied once.
 struct FigureGeometry {
-    struct Bone { var a: CGPoint; var b: CGPoint; var width: CGFloat }
+    /// A tapered capsule: a circle of `ra` at `a`, one of `rb` at `b`, and the straight sides joining them.
+    struct Capsule { var a: CGPoint; var ra: CGFloat; var b: CGPoint; var rb: CGFloat }
 
-    var bones: [Bone]
-    var head: CGPoint
-    var headRadius: CGFloat
+    var parts: [Capsule]
     /// Shoulder width: every size is a multiple of it.
     var unit: CGFloat
     var neck: CGPoint
@@ -179,12 +185,19 @@ struct FigureGeometry {
     }
 
     static func make(_ pose: PoseFrame, fallbackUnit: CGFloat, map: (JointPoint) -> CGPoint) -> FigureGeometry? {
+        typealias T = PoseyTheme
         func p(_ j: Joint) -> CGPoint? { pose.seen(j).map(map) }
+        /// Hips and legs need more certainty: the demo dancer is mostly waist up.
+        func sure(_ j: Joint) -> CGPoint? {
+            guard let q = pose.joints[j], q.confidence >= 0.5 else { return nil }
+            return map(q)
+        }
         let ls = p(.leftShoulder), rs = p(.rightShoulder)
         let nose = p(.nose)
         guard let neck = p(.neck) ?? mid(ls, rs) else { return nil }
 
-        // Down the body: perpendicular to the shoulder line, pointing down the screen.
+        // Body axes: across the shoulders (left to right as seen) and down the body.
+        var across = CGVector(dx: 1, dy: 0)
         var down = CGVector(dx: 0, dy: 1)
         if let ls, let rs {
             let s = CGVector(dx: rs.x - ls.x, dy: rs.y - ls.y)
@@ -192,47 +205,90 @@ struct FigureGeometry {
             if len > 0.0001 {
                 var d = CGVector(dx: -s.dy / len, dy: s.dx / len)
                 if d.dy < 0 { d = CGVector(dx: -d.dx, dy: -d.dy) }
-                // Shoulders nearly vertical (a bad frame): fall back to screen down.
-                if d.dy >= 0.35 { down = d }
+                if d.dy >= 0.35 {
+                    down = d
+                    across = CGVector(dx: d.dy, dy: -d.dx)
+                }
             }
         }
         let up = CGVector(dx: -down.dx, dy: -down.dy)
+        func move(_ q: CGPoint, _ v: CGVector, _ k: CGFloat) -> CGPoint { CGPoint(x: q.x + v.dx * k, y: q.y + v.dy * k) }
 
-        let lh = p(.leftHip), rh = p(.rightHip)
-        let seenPelvis = p(.root) ?? mid(lh, rh) ?? lh ?? rh
+        var lh = sure(.leftHip), rh = sure(.rightHip)
+        let hipsSeen = lh != nil && rh != nil
+        if !hipsSeen { lh = nil; rh = nil }
 
-        // Shoulder width, with floors so a side-on dancer (shoulders overlapping) does not shrink to a stick.
-        var unit: CGFloat = 0
-        if let ls, let rs { unit = max(unit, dist(ls, rs)) }
-        if let nose { unit = max(unit, dist(neck, nose) * 1.2) }
-        if let seenPelvis { unit = max(unit, dist(neck, seenPelvis) * 0.4) }
-        if unit < 0.0001 { unit = fallbackUnit }
+        // Shoulder width, with floors so a side-on dancer does not collapse to a stick.
+        var sw: CGFloat = 0
+        if let ls, let rs { sw = max(sw, dist(ls, rs)) }
+        if let nose { sw = max(sw, dist(neck, nose) * 1.2) }
+        if let lh, let rh { sw = max(sw, dist(neck, mid(lh, rh)!) * 0.4) }
+        if sw < 0.0001 { sw = fallbackUnit }
 
-        let pelvis = seenPelvis ?? CGPoint(x: neck.x + down.dx * unit * 1.45, y: neck.y + down.dy * unit * 1.45)
-
-        var bones: [Bone] = []
-        func bone(_ a: CGPoint?, _ b: CGPoint?, _ k: CGFloat) {
-            guard let a, let b else { return }
-            bones.append(Bone(a: a, b: b, width: unit * k))
-        }
-        bone(neck, pelvis, 0.9)
-        if ls != nil && rs != nil { bone(ls, rs, 0.55) } else { bone(neck, ls ?? rs, 0.55) }
-        if lh != nil && rh != nil { bone(lh, rh, 0.6) }
-        let le = p(.leftElbow), re = p(.rightElbow)
-        bone(ls, le, 0.375); bone(le, p(.leftWrist), 0.35)
-        bone(rs, re, 0.375); bone(re, p(.rightWrist), 0.35)
-        let lk = p(.leftKnee), rk = p(.rightKnee)
-        bone(lh, lk, 0.475); bone(lk, p(.leftAnkle), 0.425)
-        bone(rh, rk, 0.475); bone(rk, p(.rightAnkle), 0.425)
-        let hasLegs = (lh != nil && lk != nil) || (rh != nil && rk != nil)
-
-        let head: CGPoint
-        if let nose {
-            head = CGPoint(x: nose.x + up.dx * unit * 0.08, y: nose.y + up.dy * unit * 0.08)
+        let shoulderMid = mid(ls, rs) ?? neck
+        let chest = move(shoulderMid, down, 0.2 * sw)
+        let pelvis: CGPoint
+        if let lh, let rh {
+            pelvis = mid(lh, rh)!
         } else {
-            head = CGPoint(x: neck.x + up.dx * unit * 0.62, y: neck.y + up.dy * unit * 0.62)
+            pelvis = move(chest, down, 1.45 * sw)
+            lh = move(pelvis, across, -0.38 * sw)
+            rh = move(pelvis, across, 0.38 * sw)
         }
-        return FigureGeometry(bones: bones, head: head, headRadius: unit * 0.5, unit: unit, neck: neck, hasLegs: hasLegs)
+        // Legs spread outward from the body's centre line.
+        func outward(_ q: CGPoint, _ k: CGFloat) -> CGPoint {
+            let side: CGFloat = ((q.x - pelvis.x) * across.dx + (q.y - pelvis.y) * across.dy) >= 0 ? 1 : -1
+            return move(q, across, side * T.bodyLegSpread * k * sw)
+        }
+
+        var parts: [Capsule] = []
+        func cap(_ a: CGPoint?, _ ra: CGFloat, _ b: CGPoint?, _ rb: CGFloat) {
+            guard let a, let b else { return }
+            parts.append(Capsule(a: a, ra: ra * sw, b: b, rb: rb * sw))
+        }
+
+        // Head, neck, torso, bars.
+        let head = nose.map { move($0, up, T.bodyHeadLift * sw) } ?? move(neck, up, 0.75 * sw)
+        cap(head, T.bodyHead, head, T.bodyHead)
+        cap(neck, T.bodyNeck, head, T.bodyNeck)
+        cap(chest, T.bodyChest, pelvis, T.bodyWaist)
+        if let ls, let rs { cap(ls, T.bodyShoulder, rs, T.bodyShoulder) }
+        else { cap(neck, T.bodyShoulder, ls ?? rs, T.bodyShoulder) }
+        let hipL = outward(lh!, 0.6), hipR = outward(rh!, 0.6)
+        cap(hipL, 0.9 * T.bodyHip, hipR, 0.9 * T.bodyHip)
+
+        // Arms: only between seen joints; a mitten only when the wrist is seen.
+        for (s, e, w) in [(ls, Joint.leftElbow, Joint.leftWrist), (rs, Joint.rightElbow, Joint.rightWrist)] {
+            guard let s, let elbow = p(e) else { continue }
+            cap(s, T.bodyShoulder, elbow, T.bodyElbow)
+            guard let wrist = p(w) else { continue }
+            cap(elbow, T.bodyElbow, wrist, T.bodyWrist)
+            let d = dist(elbow, wrist)
+            if d > 0.0001 {
+                let dir = CGVector(dx: (wrist.x - elbow.x) / d, dy: (wrist.y - elbow.y) / d)
+                let hand = move(wrist, dir, 0.55 * T.bodyHand * sw)
+                cap(hand, T.bodyHand, hand, T.bodyHand)
+            }
+        }
+
+        // Legs: only with both hips seen, and only between sure joints. Otherwise stop at the hip bar.
+        var hasLegs = false
+        if hipsSeen {
+            for (hip, k, a) in [(hipL, Joint.leftKnee, Joint.leftAnkle), (hipR, Joint.rightKnee, Joint.rightAnkle)] {
+                guard let knee0 = sure(k) else { continue }
+                let knee = outward(knee0, 0.8)
+                cap(hip, T.bodyHip, knee, T.bodyKnee)
+                hasLegs = true
+                guard let ankle0 = sure(a) else { continue }
+                let ankle = outward(ankle0, 1.0)
+                cap(knee, T.bodyKnee, ankle, T.bodyAnkle)
+                // A shoe pointing outward (left foot left, as seen).
+                let side: CGFloat = ((ankle.x - pelvis.x) * across.dx + (ankle.y - pelvis.y) * across.dy) >= 0 ? 1 : -1
+                let toe = CGPoint(x: ankle.x + side * T.bodyFootLength * sw, y: ankle.y)
+                cap(ankle, T.bodyFootRadius, toe, T.bodyFootRadius)
+            }
+        }
+        return FigureGeometry(parts: parts, unit: sw, neck: neck, hasLegs: hasLegs)
     }
 
     /// The pose sized into `size`, plus the transform from the pose's aspect space (x * aspect, y) to the view.
@@ -244,71 +300,136 @@ struct FigureGeometry {
         let t: Transform
         switch framing {
         case .bounds:
-            let box = source.bounds
+            let box = source.bounds(grow: 0)
             guard box.width > 0, box.height > 0 else { return nil }
             let pad = min(w, h) * padding
             let k = min((w - pad * 2) / box.width, (h - pad * 2) / box.height)
             t = Transform(scale: k, origin: CGPoint(x: box.midX, y: box.midY), target: CGPoint(x: w / 2, y: h / 2))
         case .steady:
-            // Extents in shoulder widths from the neck: up about 2.3, out about 2.3 each side,
-            // down about 4.6 for a full body, about 1.9 for an upper body.
+            // Extents in shoulder widths from the neck: up about 2.4, out about 2.4 each side,
+            // down about 4.8 for a full body, about 2.2 for an upper body.
             let target: CGFloat
             let neck: CGPoint
             if source.hasLegs {
-                target = min(w / 4.8, h / 7.1)
-                neck = CGPoint(x: w / 2, y: (h - target * 7.0) / 2 + target * 2.35)
+                target = min(w / 5.0, h / 7.4)
+                neck = CGPoint(x: w / 2, y: (h - target * 7.2) / 2 + target * 2.4)
             } else {
-                target = min(w / 4.8, h / 4.5)
-                neck = CGPoint(x: w / 2, y: (h - target * 4.3) / 2 + target * 2.35)
+                target = min(w / 5.0, h / 4.9)
+                neck = CGPoint(x: w / 2, y: (h - target * 4.6) / 2 + target * 2.4)
             }
             t = Transform(scale: target / source.unit, origin: source.neck, target: neck)
         }
         return (source.transformed(t), t)
     }
 
-    /// The drawn extent: limbs with their thickness and the head.
-    var bounds: CGRect {
-        var box = CGRect(x: head.x - headRadius, y: head.y - headRadius, width: headRadius * 2, height: headRadius * 2)
-        for b in bones {
-            let r = b.width / 2
-            box = box.union(CGRect(x: min(b.a.x, b.b.x) - r, y: min(b.a.y, b.b.y) - r,
-                                   width: abs(b.a.x - b.b.x) + r * 2, height: abs(b.a.y - b.b.y) + r * 2))
+    func bounds(grow: CGFloat) -> CGRect {
+        var box = CGRect.null
+        for c in parts {
+            box = box.union(CGRect(x: c.a.x - c.ra - grow, y: c.a.y - c.ra - grow, width: (c.ra + grow) * 2, height: (c.ra + grow) * 2))
+            box = box.union(CGRect(x: c.b.x - c.rb - grow, y: c.b.y - c.rb - grow, width: (c.rb + grow) * 2, height: (c.rb + grow) * 2))
         }
         return box
     }
 
     func transformed(_ t: Transform) -> FigureGeometry {
         var g = self
-        g.bones = bones.map { Bone(a: t.apply($0.a), b: t.apply($0.b), width: $0.width * t.scale) }
-        g.head = t.apply(head); g.headRadius = headRadius * t.scale; g.unit = unit * t.scale; g.neck = t.apply(neck)
+        g.parts = parts.map { Capsule(a: t.apply($0.a), ra: $0.ra * t.scale, b: t.apply($0.b), rb: $0.rb * t.scale) }
+        g.unit = unit * t.scale
+        g.neck = t.apply(neck)
         return g
     }
 
-    private static func shape(_ g: FigureGeometry, grow: CGFloat, in layer: GraphicsContext, tint: Color) {
-        for b in g.bones {
-            var path = Path()
-            path.move(to: b.a)
-            path.addLine(to: b.b)
-            layer.stroke(path, with: .color(tint), style: StrokeStyle(lineWidth: b.width + grow * 2, lineCap: .round, lineJoin: .round))
+    // MARK: Drawing
+
+    /// Every part in white, radii grown by `grow` (negative shrinks), as separate fills so overlaps never cancel.
+    private func fillParts(_ l: GraphicsContext, grow: CGFloat) {
+        for c in parts {
+            let ra = max(0, c.ra + grow), rb = max(0, c.rb + grow)
+            l.fill(Path(ellipseIn: CGRect(x: c.a.x - ra, y: c.a.y - ra, width: ra * 2, height: ra * 2)), with: .color(.white))
+            let d = dist(c.a, c.b)
+            guard d > 0.0001 else { continue }
+            l.fill(Path(ellipseIn: CGRect(x: c.b.x - rb, y: c.b.y - rb, width: rb * 2, height: rb * 2)), with: .color(.white))
+            guard d > abs(ra - rb) else { continue }
+            // Outer tangents of the two circles.
+            let alpha = atan2(c.b.y - c.a.y, c.b.x - c.a.x)
+            let theta = acos((ra - rb) / d)
+            func at(_ o: CGPoint, _ r: CGFloat, _ ang: CGFloat) -> CGPoint { CGPoint(x: o.x + r * cos(ang), y: o.y + r * sin(ang)) }
+            var hull = Path()
+            hull.move(to: at(c.a, ra, alpha + theta))
+            hull.addLine(to: at(c.b, rb, alpha + theta))
+            hull.addLine(to: at(c.b, rb, alpha - theta))
+            hull.addLine(to: at(c.a, ra, alpha - theta))
+            hull.closeSubpath()
+            l.fill(hull, with: .color(.white))
         }
-        let r = g.headRadius + grow
-        layer.fill(Path(ellipseIn: CGRect(x: g.head.x - r, y: g.head.y - r, width: r * 2, height: r * 2)), with: .color(tint))
     }
 
-    /// The fill is drawn opaque into one layer and the opacity applied once, so overlapping limbs do not darken.
-    /// Below full opacity, a solid edge `edge` wide sits just outside the fill.
-    static func draw(_ g: FigureGeometry, in context: GraphicsContext, tint: Color, opacity: Double, edge: CGFloat) {
-        if edge > 0 && opacity < 1 {
-            context.drawLayer { layer in
-                shape(g, grow: edge, in: layer, tint: tint)
-                var punch = layer
-                punch.blendMode = .destinationOut
-                shape(g, grow: 0, in: punch, tint: tint)
-            }
+    /// The united shape (blurred by the fillet, thresholded at 50%) in one colour, drawn into `context`.
+    private func united(_ context: GraphicsContext, grow: CGFloat, colour: Color, blend: GraphicsContext.BlendMode = .normal) {
+        var c = context
+        c.blendMode = blend
+        c.addFilter(.alphaThreshold(min: 0.5, color: colour))
+        let fillet = PoseyTheme.bodyFillet * unit
+        if fillet >= 0.4 { c.addFilter(.blur(radius: fillet)) }
+        c.drawLayer { l in fillParts(l, grow: grow) }
+    }
+
+    /// Draws Posey. `finish` false: the united shape in solid `tint` at `opacity` (pictograms).
+    /// With `finish`: the fill at `opacity` (the body gradient for Posey pink, or the flash colour), the inner shade
+    /// (pink only), a near-white rim just inside, and a solid `edge` outside in the tint, all applied once.
+    static func draw(_ g: FigureGeometry, in context: GraphicsContext, tint: Color, opacity: Double, edge: CGFloat, finish: Bool = true) {
+        guard !g.parts.isEmpty else { return }
+        if !finish {
+            var c = context
+            c.opacity = opacity
+            g.united(c, grow: 0, colour: tint)
+            return
         }
+        let pink = tint == PoseyTheme.silhouette
+        let box = g.bounds(grow: 0)
+
+        // Fill: the gradient (or flash colour) poured into the united shape, then the inner shade.
         var fill = context
         fill.opacity = opacity
-        fill.drawLayer { layer in shape(g, grow: 0, in: layer, tint: tint) }
+        fill.drawLayer { l in
+            g.united(l, grow: 0, colour: .white)
+            var pour = l
+            pour.blendMode = .sourceIn
+            let shading: GraphicsContext.Shading = pink
+                ? .linearGradient(Gradient(colors: [PoseyTheme.bodyGradientTop, PoseyTheme.bodyGradientBottom]),
+                                  startPoint: CGPoint(x: box.midX, y: box.minY), endPoint: CGPoint(x: box.midX, y: box.maxY))
+                : .color(tint)
+            pour.fill(Path(box.insetBy(dx: -4, dy: -4)), with: shading)
+            if pink {
+                // Shade near the edge: the shade colour everywhere inside, with a blurred, eroded copy punched out.
+                var shade = l
+                shade.blendMode = .sourceAtop
+                shade.opacity = PoseyTheme.bodyShadeOpacity
+                shade.drawLayer { s in
+                    s.fill(Path(box.insetBy(dx: -4, dy: -4)), with: .color(PoseyTheme.bodyShade))
+                    var punch = s
+                    punch.blendMode = .destinationOut
+                    punch.addFilter(.blur(radius: max(0.5, 0.0625 * g.unit)))
+                    punch.drawLayer { e in g.fillParts(e, grow: -0.125 * g.unit) }
+                }
+            }
+        }
+
+        // Rim: a thin near-white ring just inside the edge.
+        var rim = context
+        rim.opacity = PoseyTheme.bodyRimOpacity
+        rim.drawLayer { l in
+            g.united(l, grow: 0, colour: PoseyTheme.bodyRim)
+            g.united(l, grow: -PoseyTheme.bodyRimWidth, colour: .white, blend: .destinationOut)
+        }
+
+        // Edge: solid, outside the shape, at full strength.
+        if edge > 0 {
+            context.drawLayer { l in
+                g.united(l, grow: edge, colour: tint)
+                g.united(l, grow: 0, colour: .white, blend: .destinationOut)
+            }
+        }
     }
 }
 
@@ -319,21 +440,81 @@ private func mid(_ a: CGPoint?, _ b: CGPoint?) -> CGPoint? {
 
 private func dist(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
 
+// MARK: - Wordmark
+
+/// "posey" in `displayFont`, `ink`, with the o replaced by a solid `silhouette` oval the size of the font's own o,
+/// sitting on the baseline. Straight: no tilt, no shadow.
+public struct PoseyWordmark: View {
+    public var size: CGFloat
+    var ink: Color
+    var oval: Color
+
+    public init(size: CGFloat) {
+        self.init(size: size, ink: PoseyTheme.ink, oval: PoseyTheme.silhouette)
+    }
+
+    init(size: CGFloat, ink: Color, oval: Color) {
+        self.size = size; self.ink = ink; self.oval = oval
+    }
+
+    public var body: some View {
+        let o = Self.oSize(size)
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text("p")
+            Ellipse().fill(oval)
+                .frame(width: o.width, height: o.height)
+                .padding(.horizontal, PoseyTheme.wordmarkOGap * size)
+            Text("sey")
+        }
+        .font(PoseyTheme.displayFont(size: size))
+        .foregroundStyle(ink)
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement()
+        .accessibilityLabel(PoseyTheme.wordmark)
+    }
+
+    /// The o's ink width and the x-height of SF Pro Expanded Black, or the theme's fallback fractions.
+    static func oSize(_ size: CGFloat) -> CGSize {
+        let font = UIFont.systemFont(ofSize: size, weight: .black, width: .expanded)
+        let ct = font as CTFont
+        var chars: [UniChar] = Array("o".utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: chars.count)
+        if CTFontGetGlyphsForCharacters(ct, &chars, &glyphs, chars.count), glyphs[0] != 0 {
+            var rect = CGRect.zero
+            CTFontGetBoundingRectsForGlyphs(ct, .horizontal, &glyphs, &rect, 1)
+            if rect.width > 0, font.xHeight > 0 {
+                return CGSize(width: rect.width, height: font.xHeight)
+            }
+        }
+        return CGSize(width: PoseyTheme.wordmarkOWidth * size, height: PoseyTheme.wordmarkOHeight * size)
+    }
+}
+
 #Preview("Over camera") {
     ZStack {
         PoseyTheme.card.ignoresSafeArea()
-        SilhouetteFigure(pose: PoseySamples.poses[3], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity)
+        SilhouetteFigure(pose: PoseySamples.waistUpPoses[3], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity)
             .ignoresSafeArea()
     }
 }
 
-#Preview("Fitted: waist up, flash, miss") {
-    HStack(spacing: 0) {
-        FittedFigure(pose: PoseySamples.waistUpPoses[1], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity)
-        FittedFigure(pose: PoseySamples.poses[2], tint: PoseyTheme.perfect, opacity: PoseyTheme.silhouetteFlashOpacity)
-        FittedFigure(pose: PoseySamples.poses[4], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteMissOpacity)
+#Preview("Fitted: full, flash, miss, pictogram") {
+    VStack {
+        HStack(spacing: 0) {
+            FittedFigure(pose: PoseySamples.poses[1], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity)
+            FittedFigure(pose: PoseySamples.poses[2], tint: PoseyTheme.perfect, opacity: PoseyTheme.silhouetteFlashOpacity)
+            FittedFigure(pose: PoseySamples.waistUpPoses[4], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteMissOpacity)
+        }
+        .frame(height: 300)
+        HStack {
+            ForEach(1..<6, id: \.self) { i in
+                FittedFigure(pose: PoseySamples.waistUpPoses[i], tint: PoseyTheme.silhouette, opacity: 1)
+                    .frame(width: PoseyTheme.pictogramWidth, height: PoseyTheme.pictogramHeight)
+            }
+        }
+        PoseyWordmark(size: 44)
     }
-    .frame(height: 300)
     .background(PoseyTheme.ground)
 }
 #endif

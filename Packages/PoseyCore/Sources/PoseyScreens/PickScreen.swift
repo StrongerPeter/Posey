@@ -31,6 +31,8 @@ public struct PickScreen: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: PoseyTheme.unit * 3) {
+                PoseyWordmark(size: PoseyTheme.titleSize)
+                    .padding(.top, PoseyTheme.unit)
                 Text("Pick a dance")
                     .font(PoseyTheme.bodyFont(size: PoseyTheme.titleSize, weight: .bold))
                     .foregroundStyle(PoseyTheme.ink)

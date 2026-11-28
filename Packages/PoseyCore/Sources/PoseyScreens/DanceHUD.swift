@@ -187,7 +187,7 @@ struct LanePictogram: View {
             else { return }
             var ctx = context
             ctx.translateBy(x: pad, y: pad)
-            FigureGeometry.draw(framed.geometry, in: ctx, tint: PoseyTheme.silhouette, opacity: 1, edge: 0)
+            FigureGeometry.draw(framed.geometry, in: ctx, tint: PoseyTheme.silhouette, opacity: 1, edge: 0, finish: false)
             for arrow in arrows(transform: framed.transform, unit: framed.geometry.unit / framed.transform.scale) {
                 drawArrow(at: arrow.hand, direction: arrow.dir, width: inner.width, in: ctx)
             }
