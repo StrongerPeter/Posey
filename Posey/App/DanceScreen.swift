@@ -26,6 +26,10 @@ struct DanceScreen: View {
                 // Posey leads the music a little so you can follow rather than react.
                 let pose = run.drawTimeline.frame(at: min(t + run.puppetLead * run.rate, run.endTime))
                 ZStack {
+                    // Nothing but the camera and the framing prompt until the person is in frame.
+                    if case .framing = run.phase {
+                        EmptyView()
+                    } else {
                     silhouette(pose: pose, lit: lit, weak: weak)
                         .ignoresSafeArea()
                     if isPractice {
@@ -33,6 +37,7 @@ struct DanceScreen: View {
                     } else {
                         DanceHUD(score: run.score, combo: run.combo, lastEvent: run.lastEvent,
                                  progress: run.progress, lane: lane(at: t), secondsPerGap: run.secondsPerGap)
+                    }
                     }
                 }
             }

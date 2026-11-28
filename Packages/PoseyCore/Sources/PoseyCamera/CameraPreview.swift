@@ -53,7 +53,22 @@ public final class CameraPreviewView: UIView {
 
     /// Same transform as the video-data connection: portrait (90°) and mirrored. The connection only exists once
     /// the session has its input, so this is called again after the camera starts.
+    private var coordinator: AVCaptureDevice.RotationCoordinator?
+
     func configureConnection() {
+        // Ask the system which rotation makes this camera upright for a portrait screen, and use it for both the
+        // preview and the frames sent for body tracking, so the two always agree.
+        if coordinator == nil, let device = camera?.worker.device {
+            coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+        }
+        if let coordinator {
+            let angle = coordinator.videoRotationAngleForHorizonLevelPreview
+            if angle != CaptureWorker.portraitAngle {
+                print("POSEY portrait angle \(CaptureWorker.portraitAngle) -> \(angle) (capture says \(coordinator.videoRotationAngleForHorizonLevelCapture))")
+                CaptureWorker.portraitAngle = angle
+                camera?.worker.applyAngle()
+            }
+        }
         if let c = previewLayer.connection {
             CaptureWorker.makePortraitMirrored(c)
         }

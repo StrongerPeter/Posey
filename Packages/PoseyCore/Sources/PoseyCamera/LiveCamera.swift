@@ -170,6 +170,18 @@ final class CaptureWorker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let sessionQueue = DispatchQueue(label: "posey.camera.session")
     private let captureQueue = DispatchQueue(label: "posey.camera.capture", qos: .userInteractive)
     private let output = AVCaptureVideoDataOutput()
+    /// The front camera, once configured. Read on the main thread to build the rotation coordinator.
+    private(set) var device: AVCaptureDevice?
+    /// The rotation that makes this phone's front camera upright in portrait. 90 on older iPhones; newer front
+    /// cameras differ, so the preview asks the system (AVCaptureDevice.RotationCoordinator) and sets this.
+    nonisolated(unsafe) static var portraitAngle: CGFloat = 90
+
+    /// Re-applies the upright, mirrored transform to the frames sent for body tracking.
+    func applyAngle() {
+        sessionQueue.async {
+            if let c = self.output.connection(with: .video) { CaptureWorker.makePortraitMirrored(c) }
+        }
+    }
     private let request = VNDetectHumanBodyPoseRequest()
 
     private let lock = NSLock()
@@ -203,6 +215,7 @@ final class CaptureWorker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
         guard session.canAddInput(input) else { return false }
         session.addInput(input)
+        self.device = device
 
         output.alwaysDiscardsLateVideoFrames = true
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
@@ -230,8 +243,9 @@ final class CaptureWorker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     nonisolated(unsafe) static var logTick = 0
 
     static func makePortraitMirrored(_ c: AVCaptureConnection) {
-        if c.isVideoRotationAngleSupported(90), c.videoRotationAngle != 90 {
-            c.videoRotationAngle = 90
+        let angle = portraitAngle
+        if c.isVideoRotationAngleSupported(angle), c.videoRotationAngle != angle {
+            c.videoRotationAngle = angle
         }
         if c.isVideoMirroringSupported {
             if c.automaticallyAdjustsVideoMirroring { c.automaticallyAdjustsVideoMirroring = false }

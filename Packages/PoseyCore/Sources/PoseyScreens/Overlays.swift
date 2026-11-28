@@ -67,15 +67,15 @@ public struct FramingOverlay: View {
     public var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
-            let colour = ready ? PoseyTheme.perfect : PoseyTheme.ink.opacity(0.55)
+            let colour = ready ? PoseyTheme.perfect : PoseyTheme.ink.opacity(0.9)
+            let inset: CGFloat = ready && !reduceMotion ? 40 : 28
+            let frame = CGRect(x: inset, y: h * 0.22 + (inset - 28), width: w - inset * 2, height: h * 0.56 - (inset - 28) * 2)
             ZStack {
-                GuideOutline()
-                    .stroke(colour, style: StrokeStyle(lineWidth: ready ? 4 : 3, lineCap: .round, lineJoin: .round,
-                                                       dash: ready ? [] : [PoseyTheme.unit * 1.5, PoseyTheme.unit]))
-                    .frame(width: w * 0.86, height: h * 0.62)
-                    .position(x: w / 2, y: h * 0.62)
-                    .overVideo()
-                    .scaleEffect(ready && !reduceMotion ? 1.02 : 1)
+                CornerBrackets(length: min(frame.width, frame.height) * 0.16, radius: PoseyTheme.radius)
+                    .stroke(colour, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    .frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX, y: frame.midY)
+                    .shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius, x: 0, y: PoseyTheme.videoShadowY)
 
                 Text(ready ? "Got you" : hint)
                     .font(ready ? PoseyTheme.displayFont(size: PoseyTheme.titleSize)
@@ -88,7 +88,8 @@ public struct FramingOverlay: View {
                     .overVideo()
                     .shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius * 2)
                     .contentTransition(.opacity)
-                    .position(x: w / 2, y: h / 3 - PoseyTheme.unit * 6)
+                    .frame(width: frame.width)
+                    .position(x: frame.midX, y: frame.minY + frame.height / 6)
             }
             .animation(reduceMotion ? .easeOut(duration: PoseyTheme.standard) : .spring(response: 0.4, dampingFraction: 0.6), value: ready)
         }
@@ -98,33 +99,27 @@ public struct FramingOverlay: View {
     }
 }
 
-/// A rounded head-and-shoulders-and-raised-arms outline, drawn in its frame (head at the top centre).
-private struct GuideOutline: Shape {
+/// Four rounded viewfinder corners in their frame.
+private struct CornerBrackets: Shape {
+    var length: CGFloat
+    var radius: CGFloat
+
     func path(in r: CGRect) -> Path {
         var p = Path()
-        let w = r.width, h = r.height
-        let cx = r.midX
-        // Head.
-        let head = w * 0.13
-        p.addEllipse(in: CGRect(x: cx - head, y: r.minY + h * 0.12, width: head * 2, height: head * 2.3))
-        // Shoulders and arms out to the sides, then down the body's sides to the bottom.
-        let top = r.minY + h * 0.12 + head * 2.3 + h * 0.04
-        p.move(to: CGPoint(x: r.minX + w * 0.04, y: top + h * 0.02))
-        p.addCurve(to: CGPoint(x: cx - w * 0.16, y: top),
-                   control1: CGPoint(x: r.minX + w * 0.04, y: top - h * 0.06),
-                   control2: CGPoint(x: cx - w * 0.3, y: top))
-        p.addLine(to: CGPoint(x: cx + w * 0.16, y: top))
-        p.addCurve(to: CGPoint(x: r.maxX - w * 0.04, y: top + h * 0.02),
-                   control1: CGPoint(x: cx + w * 0.3, y: top),
-                   control2: CGPoint(x: r.maxX - w * 0.04, y: top - h * 0.06))
-        p.move(to: CGPoint(x: cx - w * 0.22, y: top + h * 0.02))
-        p.addCurve(to: CGPoint(x: cx - w * 0.2, y: r.maxY),
-                   control1: CGPoint(x: cx - w * 0.26, y: top + h * 0.25),
-                   control2: CGPoint(x: cx - w * 0.2, y: r.maxY - h * 0.2))
-        p.move(to: CGPoint(x: cx + w * 0.22, y: top + h * 0.02))
-        p.addCurve(to: CGPoint(x: cx + w * 0.2, y: r.maxY),
-                   control1: CGPoint(x: cx + w * 0.26, y: top + h * 0.25),
-                   control2: CGPoint(x: cx + w * 0.2, y: r.maxY - h * 0.2))
+        let l = length, c = min(radius, l)
+        // Top left, top right, bottom right, bottom left: each an L with a rounded corner.
+        p.move(to: CGPoint(x: r.minX, y: r.minY + l))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + l, y: r.minY), radius: c)
+        p.addLine(to: CGPoint(x: r.minX + l, y: r.minY))
+        p.move(to: CGPoint(x: r.maxX - l, y: r.minY))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY + l), radius: c)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY + l))
+        p.move(to: CGPoint(x: r.maxX, y: r.maxY - l))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX - l, y: r.maxY), radius: c)
+        p.addLine(to: CGPoint(x: r.maxX - l, y: r.maxY))
+        p.move(to: CGPoint(x: r.minX + l, y: r.maxY))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY - l), radius: c)
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - l))
         return p
     }
 }
