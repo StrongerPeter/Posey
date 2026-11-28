@@ -19,9 +19,11 @@ public struct TrendingDance: Identifiable, Hashable {
     }
 }
 
-/// Posey's home: the wordmark (and a Pro chip), "Your dances" as a sideways row with "Add from Photos" first, and
-/// "Trending" as a two-column grid that scrolls with the page. The add tile opens the video picker, copies the picked
-/// movie into Documents/Dances and calls `onAdd` with that file URL. The first trending tile plays a muted preview.
+/// Posey's home, laid out as a feed with one clear way in. Top to bottom: the wordmark (and a Pro sticker); the
+/// number 1 trending dance as a large featured card that plays a muted preview, with a "Dance this" button; a pink
+/// ticker band; the other trending dances as two staggered columns with big rank numbers; then "Your dances" (a
+/// sideways row with "Add from Photos" first, or one full-width "Add a dance from Photos" row when there are none).
+/// Adding opens the video picker, copies the picked movie into Documents/Dances and calls `onAdd` with that file URL.
 public struct PickScreen: View {
     public var items: [DanceItem]
     public var trending: [TrendingDance]
@@ -41,48 +43,50 @@ public struct PickScreen: View {
     }
 
     private static let rowTileWidth: CGFloat = 132
-    private let columns = [
-        GridItem(.flexible(), spacing: PoseyTheme.unit * 1.5, alignment: .top),
-        GridItem(.flexible(), spacing: PoseyTheme.unit * 1.5, alignment: .top),
-    ]
+    private static let gap = PoseyTheme.unit * 1.5
+    /// The right-hand column of "Also trending" starts this much lower, so the pair does not read as a grid.
+    private static let stagger = PoseyTheme.unit * 5
+    private static let headingSize = PoseyTheme.unit * 2.75
+
+    private var rest: [(rank: Int, dance: TrendingDance)] {
+        trending.dropFirst().enumerated().map { (rank: $0.offset + 2, dance: $0.element) }
+    }
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: PoseyTheme.unit * 4) {
+            VStack(alignment: .leading, spacing: 0) {
                 header
                     .padding(.horizontal, PoseyTheme.margin)
                     .padding(.top, PoseyTheme.unit)
+                    .padding(.bottom, PoseyTheme.unit * 3)
 
-                VStack(alignment: .leading, spacing: PoseyTheme.unit * 1.5) {
-                    heading("Your dances").padding(.horizontal, PoseyTheme.margin)
-                    yourDances
-                }
-
-                if !trending.isEmpty {
-                    VStack(alignment: .leading, spacing: PoseyTheme.unit * 1.5) {
-                        heading("Trending")
-                        LazyVGrid(columns: columns, spacing: PoseyTheme.unit * 1.5) {
-                            ForEach(Array(trending.enumerated()), id: \.element.id) { i, dance in
-                                Button {
-                                    UISelectionFeedbackGenerator().selectionChanged()
-                                    onPick(dance.item)
-                                } label: {
-                                    TrendingTile(dance: dance, rank: i + 1, preview: i == 0)
-                                }
-                                .buttonStyle(PressStyle())
-                                .opacity(appeared ? 1 : 0)
-                                .offset(y: appeared || reduceMotion ? 0 : PoseyTheme.unit * 3)
-                                .animation(reduceMotion
-                                           ? .easeOut(duration: PoseyTheme.standard)
-                                           : .spring(response: 0.45, dampingFraction: 0.82).delay(0.08 + Double(i) * 0.04),
-                                           value: appeared)
-                            }
-                        }
+                if let first = trending.first {
+                    Button {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        onPick(first.item)
+                    } label: {
+                        FeaturedCard(dance: first, appeared: appeared)
                     }
+                    .buttonStyle(PressStyle())
                     .padding(.horizontal, PoseyTheme.margin)
+                    .modifier(Entrance(shown: appeared, order: 0, rise: PoseyTheme.unit * 4, scale: 0.94))
+                    .zIndex(1)
+
+                    band
+                        .padding(.top, PoseyTheme.unit * 2.5)
+                        .zIndex(2)
                 }
+
+                if !rest.isEmpty {
+                    section("Also trending") { alsoTrending.padding(.horizontal, PoseyTheme.margin) }
+                        .padding(.top, PoseyTheme.unit * 3)
+                }
+
+                section("Your dances") { yourDances }
+                    .padding(.top, trending.isEmpty ? 0 : PoseyTheme.unit * 5)
+                    .modifier(Entrance(shown: appeared, order: 4, rise: PoseyTheme.unit * 3))
             }
-            .padding(.bottom, PoseyTheme.unit * 4)
+            .padding(.bottom, PoseyTheme.unit * 5)
         }
         .scrollIndicators(.hidden)
         .background(PoseyTheme.ground.ignoresSafeArea())
@@ -105,39 +109,74 @@ public struct PickScreen: View {
             PoseyWordmark(size: PoseyTheme.titleSize)
             Spacer(minLength: PoseyTheme.unit)
             if isPro {
-                Text("Pro")
-                    .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .bold))
-                    .foregroundStyle(PoseyTheme.onAccent)
-                    .padding(.horizontal, PoseyTheme.unit * 1.25)
-                    .padding(.vertical, PoseyTheme.unit / 2)
-                    .background(Capsule().fill(PoseyTheme.accent))
+                Sticker(text: "Pro", fill: PoseyTheme.accent, ink: PoseyTheme.onAccent, tilt: -PoseyTheme.ratingTilt)
+                    .scaleEffect(0.8, anchor: .trailing)
+                    .accessibilityLabel("Posey Pro")
             }
         }
     }
 
-    private func heading(_ text: String) -> some View {
-        Text(text)
-            .font(PoseyTheme.bodyFont(size: PoseyTheme.titleSize, weight: .bold))
-            .foregroundStyle(PoseyTheme.ink)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .accessibilityAddTraits(.isHeader)
+    /// The pink band under the featured dance: what Posey is, in three beats, sliding sideways. Still under Reduce Motion.
+    private var band: some View {
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            Ticker(text: "PICK A DANCE · COPY THE MOVES · BEAT YOUR FRIENDS · ",
+                   t: reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600),
+                   speed: 36, font: PoseyTheme.displayFont(size: PoseyTheme.bodySize), colour: PoseyTheme.onAccent)
+                .padding(.vertical, PoseyTheme.unit * 1.25)
+                .background(PoseyTheme.accent)
+        }
+        .padding(.horizontal, -PoseyTheme.unit * 5)
+        .rotationEffect(.degrees(PoseyTheme.ratingTilt / 2))
+        .scaleEffect(x: 1, y: appeared ? 1 : 0)
+        .opacity(appeared ? 1 : 0)
+        .animation(reduceMotion ? .easeOut(duration: PoseyTheme.standard)
+                   : .spring(response: 0.4, dampingFraction: 0.6).delay(0.3), value: appeared)
+        .padding(.vertical, PoseyTheme.unit * 1.5)
+        .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: PoseyTheme.unit * 2) {
+            Text(title)
+                .font(PoseyTheme.displayFont(size: Self.headingSize))
+                .foregroundStyle(PoseyTheme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, PoseyTheme.margin)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
+    /// Two columns, the right one starting lower. Ranks run left, right, left, right.
+    private var alsoTrending: some View {
+        HStack(alignment: .top, spacing: Self.gap) {
+            ForEach(0..<2, id: \.self) { column in
+                VStack(spacing: Self.gap + PoseyTheme.unit) {
+                    ForEach(rest.filter { ($0.rank - 2) % 2 == column }, id: \.dance.id) { entry in
+                        Button {
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            onPick(entry.dance.item)
+                        } label: {
+                            RankedTile(dance: entry.dance, rank: entry.rank)
+                        }
+                        .buttonStyle(PressStyle())
+                        .modifier(Entrance(shown: appeared, order: entry.rank, rise: PoseyTheme.unit * 4))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
+                .padding(.top, column == 1 ? Self.stagger : PoseyTheme.unit * 1.5)
+            }
+        }
     }
 
     @ViewBuilder private var yourDances: some View {
         if items.isEmpty {
-            HStack(spacing: PoseyTheme.unit * 2) {
-                addTile.frame(width: Self.rowTileWidth)
-                Text("Add a dance from Photos")
-                    .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .medium))
-                    .foregroundStyle(PoseyTheme.inkMuted)
-                    .lineLimit(2)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, PoseyTheme.margin)
+            addRow.padding(.horizontal, PoseyTheme.margin)
         } else {
             ScrollView(.horizontal) {
-                LazyHStack(spacing: PoseyTheme.unit * 1.5) {
+                LazyHStack(spacing: Self.gap) {
                     addTile.frame(width: Self.rowTileWidth)
                     ForEach(items) { item in
                         Button {
@@ -154,6 +193,52 @@ public struct PickScreen: View {
         }
     }
 
+    private var addLabel: String { isCopying ? "Adding" : (copyFailed ? "Try another video" : "Add a dance from Photos") }
+
+    private var addBadge: some View {
+        ZStack {
+            Circle().fill(PoseyTheme.ratingShadow).offset(y: PoseyTheme.ratingShadowY)
+            Circle().fill(PoseyTheme.accent)
+            if isCopying {
+                ProgressView().tint(PoseyTheme.onAccent)
+            } else {
+                Image(systemName: "plus")
+                    .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize * 1.3, weight: .bold))
+                    .foregroundStyle(PoseyTheme.onAccent)
+            }
+        }
+        .frame(width: PoseyTheme.unit * 6, height: PoseyTheme.unit * 6)
+    }
+
+    private var dash: StrokeStyle {
+        StrokeStyle(lineWidth: PoseyTheme.hitFrameLine, dash: [PoseyTheme.unit * 0.75, PoseyTheme.unit * 0.75])
+    }
+
+    /// With no dances of your own yet: one full-width row.
+    private var addRow: some View {
+        PhotosPicker(selection: $selection, matching: .videos, preferredItemEncoding: .current) {
+            let shape = RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous)
+            HStack(spacing: PoseyTheme.unit * 2) {
+                addBadge
+                Text(addLabel)
+                    .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
+                    .foregroundStyle(PoseyTheme.ink)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(PoseyTheme.unit * 2)
+            .background(shape.fill(PoseyTheme.card))
+            .overlay(shape.strokeBorder(PoseyTheme.line, style: dash))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressStyle())
+        .disabled(isCopying)
+        .accessibilityLabel(isCopying ? "Adding video" : "Add a dance from Photos")
+    }
+
+    /// With dances of your own: the first tile of the row.
     private var addTile: some View {
         PhotosPicker(selection: $selection, matching: .videos, preferredItemEncoding: .current) {
             let shape = RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous)
@@ -161,17 +246,7 @@ public struct PickScreen: View {
                 .aspectRatio(9.0 / 16.0, contentMode: .fit)
                 .overlay {
                     VStack(spacing: PoseyTheme.unit * 1.5) {
-                        ZStack {
-                            Circle().fill(PoseyTheme.accent)
-                            if isCopying {
-                                ProgressView().tint(PoseyTheme.onAccent)
-                            } else {
-                                Image(systemName: "plus")
-                                    .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize * 1.3, weight: .bold))
-                                    .foregroundStyle(PoseyTheme.onAccent)
-                            }
-                        }
-                        .frame(width: PoseyTheme.unit * 6, height: PoseyTheme.unit * 6)
+                        addBadge
                         Text(isCopying ? "Adding" : (copyFailed ? "Try another" : "Add from Photos"))
                             .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .semibold))
                             .foregroundStyle(PoseyTheme.ink)
@@ -182,7 +257,7 @@ public struct PickScreen: View {
                     .padding(PoseyTheme.unit * 1.5)
                 }
                 .background(shape.fill(PoseyTheme.card))
-                .overlay(shape.strokeBorder(PoseyTheme.line, style: StrokeStyle(lineWidth: PoseyTheme.hitFrameLine, dash: [PoseyTheme.unit * 0.75, PoseyTheme.unit * 0.75])))
+                .overlay(shape.strokeBorder(PoseyTheme.line, style: dash))
                 .contentShape(shape)
         }
         .buttonStyle(PressStyle())
@@ -191,82 +266,199 @@ public struct PickScreen: View {
     }
 }
 
-/// A Trending tile: the video's frame (the first one plays a muted loop), a rank badge with the hard shadow,
-/// a "Hot" chip on number 1, and the title, creator and plays over a bottom gradient.
-private struct TrendingTile: View {
+/// How a piece arrives when the screen appears: it fades in while rising (and, for the featured card, growing), one
+/// after another by `order`. Under Reduce Motion it only fades.
+private struct Entrance: ViewModifier {
+    var shown: Bool
+    var order: Int
+    var rise: CGFloat
+    var scale: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .scaleEffect(shown || reduceMotion ? 1 : scale)
+            .offset(y: shown || reduceMotion ? 0 : rise)
+            .animation(reduceMotion ? .easeOut(duration: PoseyTheme.standard)
+                       : .spring(response: 0.5, dampingFraction: 0.8).delay(0.05 + Double(order) * 0.07), value: shown)
+    }
+}
+
+private func handle(_ creator: String) -> String { creator.hasPrefix("@") ? creator : "@" + creator }
+
+/// A video's still frame (a faint Posey until it loads), cropped to fill. `top` is how much of the cropped-off height
+/// comes off the top (0.5 is a centre crop); lower keeps heads in a card that is squarer than the video.
+private struct DanceStill: View {
+    let url: URL
+    let seed: Int
+    var top: CGFloat = 0.5
+    var plays = false
+    @State private var thumb: UIImage?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let w = proxy.size.width, h = max(proxy.size.height, w * 16 / 9)
+            ZStack {
+                PoseyTheme.card
+                if let thumb {
+                    Image(uiImage: thumb).resizable().scaledToFill().frame(width: w, height: h).clipped().transition(.opacity)
+                } else {
+                    FittedFigure(pose: PoseySamples.poses[seed % PoseySamples.poses.count],
+                                 tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteMissOpacity)
+                        .padding(PoseyTheme.unit * 3)
+                }
+                if plays { MutedLoop(url: url) }
+            }
+            .frame(width: w, height: h)
+            .offset(y: -(h - proxy.size.height) * top)
+        }
+        .task(id: url) {
+            let loaded = await VideoThumbs.shared.load(url)
+            withAnimation(.easeOut(duration: PoseyTheme.standard)) { thumb = loaded.image }
+        }
+    }
+}
+
+/// A video's length as a small dark chip, once it is known.
+private struct LengthChip: View {
+    let url: URL
+    @State private var seconds: Double?
+
+    var body: some View {
+        ZStack {
+            if let seconds {
+                Text(DanceTile.format(seconds))
+                    .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(PoseyTheme.ink)
+                    .padding(.horizontal, PoseyTheme.unit)
+                    .padding(.vertical, PoseyTheme.unit / 2)
+                    .background(Capsule().fill(PoseyTheme.cardOverVideo))
+                    .transition(.opacity)
+            }
+        }
+        .task(id: url) {
+            let loaded = await VideoThumbs.shared.load(url)
+            withAnimation(.easeOut(duration: PoseyTheme.standard)) { seconds = loaded.duration }
+        }
+    }
+}
+
+/// The number 1 trending dance: a large 3:4 card on a pink slab, playing a muted preview, with a "No. 1 trending"
+/// sticker over its top corner, the title in display type, who made it, and a "Dance this" button. The whole card is
+/// one button (the caller wraps it).
+private struct FeaturedCard: View {
+    let dance: TrendingDance
+    let appeared: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous)
+        Color.clear
+            .aspectRatio(3.0 / 4.0, contentMode: .fit)
+            .overlay { DanceStill(url: dance.item.url, seed: 3, top: 0.3, plays: true) }
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [PoseyTheme.ground.opacity(0), PoseyTheme.ground.opacity(0.92)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 260)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: PoseyTheme.unit) {
+                    HardShadowText(text: dance.item.title, font: PoseyTheme.displayFont(size: PoseyTheme.scoreSize),
+                                   colour: PoseyTheme.ink, tilt: false)
+                    Text("\(handle(dance.creator)) · \(dance.plays)")
+                        .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .medium))
+                        .foregroundStyle(PoseyTheme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    HStack(spacing: PoseyTheme.unit) {
+                        Image(systemName: "play.fill")
+                        Text("Dance this")
+                    }
+                    .font(PoseyTheme.buttonFont)
+                    .foregroundStyle(PoseyTheme.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: PoseyTheme.buttonHeight)
+                    .background {
+                        Capsule().fill(PoseyTheme.ratingShadow).offset(y: PoseyTheme.ratingShadowY + 1)
+                        Capsule().fill(PoseyTheme.accent)
+                    }
+                    .padding(.top, PoseyTheme.unit)
+                }
+                .padding(PoseyTheme.unit * 2)
+            }
+            .overlay(alignment: .topTrailing) {
+                LengthChip(url: dance.item.url).padding(PoseyTheme.unit * 1.5)
+            }
+            .clipShape(shape)
+            .background(shape.fill(PoseyTheme.accent).offset(y: PoseyTheme.unit * 0.75))
+            .overlay(alignment: .topLeading) {
+                Sticker(text: "No. 1 trending", fill: PoseyTheme.accent, ink: PoseyTheme.onAccent, tilt: PoseyTheme.ratingTilt)
+                    .offset(x: -PoseyTheme.unit * 0.75, y: -PoseyTheme.unit * 1.5)
+                    .scaleEffect(appeared || reduceMotion ? 1 : 1.7)
+                    .opacity(appeared ? 1 : 0)
+                    .animation(reduceMotion ? .easeOut(duration: PoseyTheme.standard)
+                               : .spring(response: 0.32, dampingFraction: 0.55).delay(0.4), value: appeared)
+            }
+            .padding(.bottom, PoseyTheme.unit * 0.75)
+            .contentShape(shape)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Number 1 trending. \(dance.item.title)")
+            .accessibilityValue("\(handle(dance.creator)), \(dance.plays)")
+            .accessibilityHint("Dance this")
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// One of the other trending dances: a 9:16 still with its length, title and creator, and a big tilted rank number
+/// hanging off the top-left corner.
+private struct RankedTile: View {
     let dance: TrendingDance
     let rank: Int
-    let preview: Bool
-    @State private var thumb: UIImage?
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous)
         Color.clear
             .aspectRatio(9.0 / 16.0, contentMode: .fit)
-            .overlay {
-                ZStack {
-                    PoseyTheme.card
-                    if let thumb {
-                        Image(uiImage: thumb).resizable().scaledToFill().transition(.opacity)
-                    } else {
-                        FittedFigure(pose: PoseySamples.poses[rank % PoseySamples.poses.count],
-                                     tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteMissOpacity)
-                            .padding(PoseyTheme.unit * 3)
-                    }
-                    if preview { MutedLoop(url: dance.item.url) }
-                }
-            }
+            .overlay { DanceStill(url: dance.item.url, seed: rank) }
             .overlay(alignment: .bottom) {
                 LinearGradient(colors: [PoseyTheme.ground.opacity(0), PoseyTheme.ground.opacity(0.9)],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(height: 140)
+                    .frame(height: 150)
             }
             .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: PoseyTheme.unit / 2) {
                     Text(dance.item.title)
-                        .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
+                        .font(PoseyTheme.displayFont(size: PoseyTheme.bodySize))
                         .foregroundStyle(PoseyTheme.ink)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.85)
+                        .minimumScaleFactor(0.8)
                         .multilineTextAlignment(.leading)
-                    Text("\(handle) · \(dance.plays)")
-                        .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize))
+                    Text(handle(dance.creator))
+                        .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .medium))
                         .foregroundStyle(PoseyTheme.inkMuted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
                 .padding(PoseyTheme.unit * 1.5)
             }
-            .overlay(alignment: .topLeading) {
-                HardShadowText(text: "\(rank)", font: PoseyTheme.displayFont(size: PoseyTheme.titleSize * 1.15), colour: PoseyTheme.ink)
-                    .padding(.horizontal, PoseyTheme.unit * 1.5)
-                    .padding(.top, PoseyTheme.unit)
-            }
             .overlay(alignment: .topTrailing) {
-                if rank == 1 {
-                    Text("Hot")
-                        .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .bold))
-                        .foregroundStyle(PoseyTheme.onAccent)
-                        .padding(.horizontal, PoseyTheme.unit)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(PoseyTheme.accent))
-                        .rotationEffect(.degrees(-PoseyTheme.ratingTilt))
-                        .padding(PoseyTheme.unit * 1.25)
-                }
+                LengthChip(url: dance.item.url).padding(PoseyTheme.unit * 1.25)
             }
             .clipShape(shape)
+            .overlay(alignment: .topLeading) {
+                HardShadowText(text: "\(rank)", font: PoseyTheme.displayFont(size: PoseyTheme.resultsScoreSize * 0.75),
+                               colour: PoseyTheme.accent, shadowY: PoseyTheme.ratingShadowY + 1)
+                    .fixedSize()
+                    .offset(x: PoseyTheme.unit * 0.5, y: -PoseyTheme.unit * 2.5)
+            }
             .contentShape(shape)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(rank). \(dance.item.title)")
-            .accessibilityValue("\(handle), \(dance.plays)")
+            .accessibilityValue("\(handle(dance.creator)), \(dance.plays)")
             .accessibilityAddTraits(.isButton)
-            .task(id: dance.item.url) {
-                let loaded = await VideoThumbs.shared.load(dance.item.url)
-                withAnimation(.easeOut(duration: PoseyTheme.standard)) { thumb = loaded.image }
-            }
     }
-
-    private var handle: String { dance.creator.hasPrefix("@") ? dance.creator : "@" + dance.creator }
 }
 
 /// A muted, looping video filling its frame. No audio session changes; paused when it leaves the screen.
