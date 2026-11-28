@@ -204,7 +204,10 @@ public struct CountdownOverlay: View {
                 HardShadowText(text: count == 0 ? "Go" : "\(count)",
                                font: PoseyTheme.displayFont(size: PoseyTheme.ratingWordSize * (count == 0 ? 2.6 : 4)),
                                colour: count == 0 ? PoseyTheme.silhouette : PoseyTheme.ink,
-                               shadowY: PoseyTheme.ratingShadowY * 2)
+                               shadowY: PoseyTheme.ratingShadowY * 3)
+                    // The hard shadow plus the soft video shadow, so it reads over a bright room.
+                    .overVideo()
+                    .shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius * 3)
                     .id(count)
                     .transition(reduceMotion
                         ? .opacity
@@ -213,7 +216,7 @@ public struct CountdownOverlay: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.easeOut(duration: PoseyTheme.standard), value: count)
+        .animation(reduceMotion ? .easeOut(duration: PoseyTheme.standard) : .spring(response: 0.32, dampingFraction: 0.62), value: count)
         .allowsHitTesting(false)
         .accessibilityElement()
         .accessibilityLabel(count > 0 ? "\(count)" : "Go")

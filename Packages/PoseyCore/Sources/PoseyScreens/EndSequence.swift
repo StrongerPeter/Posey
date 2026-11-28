@@ -25,6 +25,7 @@ public struct EndSequence: View {
     public var onCue: (EndCue) -> Void
     public var onShare: (UIImage?) -> Void
     public var onBoard: () -> Void
+    public var onPractise: (() -> Void)?
     public var onAgain: () -> Void
     public var onPickAnother: () -> Void
 
@@ -44,10 +45,11 @@ public struct EndSequence: View {
                 code: String, link: URL, takeReady: Bool,
                 onCue: @escaping (EndCue) -> Void = { _ in },
                 onShare: @escaping (UIImage?) -> Void,
-                onBoard: @escaping () -> Void, onAgain: @escaping () -> Void, onPickAnother: @escaping () -> Void) {
+                onBoard: @escaping () -> Void, onPractise: (() -> Void)? = nil,
+                onAgain: @escaping () -> Void, onPickAnother: @escaping () -> Void) {
         self.summary = summary; self.bestPose = bestPose; self.board = board; self.youImage = youImage
         self.code = code; self.link = link; self.takeReady = takeReady; self.onCue = onCue; self.onShare = onShare
-        self.onBoard = onBoard; self.onAgain = onAgain; self.onPickAnother = onPickAnother
+        self.onBoard = onBoard; self.onPractise = onPractise; self.onAgain = onAgain; self.onPickAnother = onPickAnother
     }
 
     private var podium: PodiumModel { PodiumModel(board: board, total: summary.total) }
@@ -141,7 +143,7 @@ public struct EndSequence: View {
         GeometryReader { proxy in
             let w = min(proxy.size.width, proxy.size.height * 9 / 16)
             let h = w * 16 / 9
-            let actionsHeight = PoseyTheme.buttonHeight + 44 * 2 + PoseyTheme.unit * 4
+            let actionsHeight = PoseyTheme.buttonHeight + 44 * (onPractise == nil ? 2 : 3) + PoseyTheme.unit * 5
             let ready = min(1, (proxy.size.height - actionsHeight) / h)
             ZStack(alignment: .top) {
                 ShareCard(score: summary.total, pose: pose, code: code, qr: qr, t: t)
@@ -176,6 +178,9 @@ public struct EndSequence: View {
                 .buttonStyle(PoseyButtonStyle(.quiet))
                 .animation(.easeOut(duration: PoseyTheme.quick), value: copied)
                 Button("See the board", action: onBoard).buttonStyle(PoseyButtonStyle(.quiet))
+            }
+            if let onPractise {
+                Button("Practise the hard part", action: onPractise).buttonStyle(PoseyButtonStyle(.quiet))
             }
             HStack(spacing: PoseyTheme.unit) {
                 Button("Go again", action: onAgain).buttonStyle(PoseyButtonStyle(.quiet))

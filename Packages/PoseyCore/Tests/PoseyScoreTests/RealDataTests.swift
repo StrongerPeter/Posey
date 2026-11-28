@@ -53,7 +53,7 @@ final class RealDataTests: XCTestCase {
         let late = playReal(tl, moves, delay: 0.15)
         let mirrored = playReal(tl, moves) { Synth.mirrored($0) }
         // The first pose with at least three arm limbs seen, held still for the whole song.
-        let armLimbs: [Limb] = [.leftUpperArm, .rightUpperArm, .leftForearm, .rightForearm]
+        let armLimbs: [Segment] = [.leftUpperArm, .rightUpperArm, .leftForearm, .rightForearm]
         let still = tl.frames.first(where: { f in armLimbs.filter { f.ends($0) != nil }.count >= 3 })!
         let frozen = playReal(tl, moves) { PoseFrame(time: $0.time, joints: still.joints) }
         let sides = playReal(tl, moves) { f in

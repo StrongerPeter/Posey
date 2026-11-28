@@ -35,10 +35,23 @@ struct Vec {
     var length: Double { (x * x + y * y).squareRoot() }
 }
 
-enum Limb: CaseIterable {
+/// The segments PoseMatch compares (internal; `Limb` in Contracts.swift is the public, arms-shoulders-head subset).
+enum Segment: CaseIterable {
     case leftUpperArm, rightUpperArm, leftForearm, rightForearm
     case shoulderLine, head
     case leftThigh, rightThigh, leftShin, rightShin
+
+    var limb: Limb? {
+        switch self {
+        case .leftUpperArm: return .leftUpperArm
+        case .leftForearm: return .leftForearm
+        case .rightUpperArm: return .rightUpperArm
+        case .rightForearm: return .rightForearm
+        case .shoulderLine: return .shoulders
+        case .head: return .head
+        default: return nil
+        }
+    }
 
     var isArm: Bool {
         switch self {
@@ -77,7 +90,7 @@ extension PoseFrame {
         return JointPoint(x: (l.x + r.x) / 2, y: (l.y + r.y) / 2, confidence: min(l.confidence, r.confidence))
     }
 
-    func ends(_ limb: Limb) -> (JointPoint, JointPoint)? {
+    func ends(_ limb: Segment) -> (JointPoint, JointPoint)? {
         func pair(_ a: Joint, _ b: Joint) -> (JointPoint, JointPoint)? {
             guard let pa = usable(a), let pb = usable(b) else { return nil }
             return (pa, pb)
@@ -99,7 +112,7 @@ extension PoseFrame {
     }
 
     /// Direction of a limb in true proportions (x scaled by width/height), or nil if not seen / degenerate.
-    func direction(_ limb: Limb, aspect: Double) -> Vec? {
+    func direction(_ limb: Segment, aspect: Double) -> Vec? {
         guard let (a, b) = ends(limb) else { return nil }
         let v = Vec(x: (b.x - a.x) * aspect, y: b.y - a.y)
         return v.length > 1e-6 ? v : nil
@@ -148,29 +161,49 @@ public enum PoseMatch {
     public static func accuracy(reference: PoseFrame, live: PoseFrame,
                                 referenceAspect: Double = 9.0 / 16.0,
                                 liveAspect: Double = 9.0 / 19.5) -> Double? {
+        compare(reference: reference, live: live, referenceAspect: referenceAspect, liveAspect: liveAspect).accuracy
+    }
+
+    /// Per-limb similarity (0...1) for each arm limb, the shoulder line and the head that both poses show,
+    /// with exactly the maths of `accuracy`. Legs are not reported. Empty when nothing is comparable.
+    public static func limbs(reference: PoseFrame, live: PoseFrame,
+                             referenceAspect: Double = 9.0 / 16.0,
+                             liveAspect: Double = 9.0 / 19.5) -> [Limb: Double] {
+        compare(reference: reference, live: live, referenceAspect: referenceAspect, liveAspect: liveAspect).limbs
+    }
+
+    /// One pass that gives both the overall accuracy and the per-limb similarities.
+    static func compare(reference: PoseFrame, live: PoseFrame, referenceAspect: Double, liveAspect: Double)
+        -> (accuracy: Double?, limbs: [Limb: Double]) {
         var sum = 0.0, weights = 0.0, count = 0, arms = 0, referenceArms = 0
-        for limb in Limb.allCases {
-            guard let r = reference.direction(limb, aspect: referenceAspect) else { continue }
-            if limb.isArm { referenceArms += 1 }
-            guard let l = live.direction(limb, aspect: liveAspect) else { continue }
-            if limb.isArm { arms += 1 }
-            let dot = r.x * l.x + r.y * l.y
-            let cross = r.x * l.y - r.y * l.x
-            let angle = atan2(abs(cross), dot) * 180 / .pi
-            let s = min(1, max(0, 1 - (angle - fullMatchAngle) / (noMatchAngle - fullMatchAngle)))
-            sum += s * limb.weight
-            weights += limb.weight
+        var limbs: [Limb: Double] = [:]
+        for seg in Segment.allCases {
+            guard let r = reference.direction(seg, aspect: referenceAspect) else { continue }
+            if seg.isArm { referenceArms += 1 }
+            guard let l = live.direction(seg, aspect: liveAspect) else { continue }
+            if seg.isArm { arms += 1 }
+            let s = similarity(r, l)
+            if let limb = seg.limb { limbs[limb] = s }
+            sum += s * seg.weight
+            weights += seg.weight
             count += 1
         }
         // A live frame showing under half the arm limbs the reference shows is too thin to judge: nil, not a low score.
-        guard count >= 2, arms >= 1, 2 * arms >= referenceArms, weights > 0 else { return nil }
-        return sum / weights
+        guard count >= 2, arms >= 1, 2 * arms >= referenceArms, weights > 0 else { return (nil, limbs) }
+        return (sum / weights, limbs)
+    }
+
+    static func similarity(_ r: Vec, _ l: Vec) -> Double {
+        let dot = r.x * l.x + r.y * l.y
+        let cross = r.x * l.y - r.y * l.x
+        let angle = atan2(abs(cross), dot) * 180 / .pi
+        return min(1, max(0, 1 - (angle - fullMatchAngle) / (noMatchAngle - fullMatchAngle)))
     }
 
     /// True when the pose has at least two comparable limbs, one of them an arm.
     static func isScorable(_ frame: PoseFrame) -> Bool {
         var n = 0, arms = 0
-        for limb in Limb.allCases where frame.ends(limb) != nil {
+        for limb in Segment.allCases where frame.ends(limb) != nil {
             n += 1
             if limb.isArm { arms += 1 }
             if n >= 2, arms >= 1 { return true }
@@ -407,6 +440,8 @@ public final class DanceScorer {
     private var longest = 0
     private var finished = false
     private var cachedLiveAccuracy: Double?
+    private var cachedLiveLimbs: [Limb: Double] = [:]
+    private var lastTime = -Double.infinity
 
     public init(timeline: PoseTimeline, moves: [Move], config: ScoringConfig = .init()) {
         self.timeline = timeline
@@ -422,9 +457,17 @@ public final class DanceScorer {
     /// Feed every live pose; `live.time` is the song time it was captured at. Returns any moves that just got decided.
     public func ingest(_ incoming: PoseFrame) -> [ScoreEvent] {
         guard !finished else { return [] }
+        if incoming.time < lastTime {
+            // Time went backwards (a seek, or a new pass without reset()): forget anything from "the future".
+            buffer.removeAll { $0.time > incoming.time }
+            lastGood = lastGood.filter { $0.value.1 <= incoming.time }
+        }
+        lastTime = incoming.time
         let live = hold(incoming)
-        cachedLiveAccuracy = PoseMatch.accuracy(reference: held.frame(at: live.time - config.latency), live: live,
-                                                referenceAspect: referenceAspect, liveAspect: config.liveAspect)
+        let now = PoseMatch.compare(reference: held.frame(at: live.time - config.latency), live: live,
+                                    referenceAspect: referenceAspect, liveAspect: config.liveAspect)
+        cachedLiveAccuracy = now.accuracy
+        cachedLiveLimbs = now.limbs
         buffer.append(live)
         var decided: [ScoreEvent] = []
         while next < moves.count, live.time > moves[next].time + config.window + config.latency {
@@ -460,8 +503,35 @@ public final class DanceScorer {
     /// 0...1 match right now between the latest live pose and the reference at that time, for a live glow. nil if unknown.
     public var liveAccuracy: Double? { cachedLiveAccuracy }
 
+    /// Per-limb similarity (0...1) between the latest live pose and the reference at that time; empty if unknown.
+    public var liveLimbs: [Limb: Double] { cachedLiveLimbs }
+
     /// Current combo (Perfects in a row; Good keeps it, Miss resets it).
     public var currentCombo: Int { combo }
+
+    /// Clears all scoring state so the same scorer can score another pass from time 0.
+    public func reset() {
+        buffer.removeAll()
+        lastGood.removeAll()
+        next = 0; combo = 0; total = 0; longest = 0
+        events.removeAll()
+        finished = false
+        cachedLiveAccuracy = nil
+        cachedLiveLimbs = [:]
+        lastTime = -.infinity
+    }
+
+    /// Limbs below this similarity are reported as weak on an event.
+    public static let weakBelow = 0.6
+    static let limbOrder: [Limb] = [.leftUpperArm, .leftForearm, .rightUpperArm, .rightForearm, .shoulders, .head]
+
+    /// Weakest first, arms before shoulders/head on ties, at most two.
+    static func weakLimbs(_ sims: [Limb: Double]) -> [Limb] {
+        let rank = { (l: Limb) -> Int in limbOrder.firstIndex(of: l) ?? 99 }
+        return sims.filter { $0.value < weakBelow }
+            .sorted { $0.value != $1.value ? $0.value < $1.value : rank($0.key) < rank($1.key) }
+            .prefix(2).map(\.key)
+    }
 
     /// Hold live joints that dropped out for up to `config.liveHold` seconds (not when no body is seen).
     private func hold(_ f: PoseFrame) -> PoseFrame {
@@ -481,13 +551,21 @@ public final class DanceScorer {
         let move = moves[i]
         let ref = referencePoses[i]
         var best: Double? = nil
+        var bestLimbs: [Limb: Double] = [:]
         for f in buffer {
             guard abs(f.time - config.latency - move.time) <= config.window else { continue }
-            if let a = PoseMatch.accuracy(reference: ref, live: f, referenceAspect: referenceAspect, liveAspect: config.liveAspect) {
-                best = max(best ?? 0, a)
-            }
+            let c = PoseMatch.compare(reference: ref, live: f, referenceAspect: referenceAspect, liveAspect: config.liveAspect)
+            if let a = c.accuracy, best == nil || a > best! { best = a; bestLimbs = c.limbs }
         }
         let accuracy = best ?? 0
+        let weak: [Limb]
+        if best != nil {
+            weak = Self.weakLimbs(bestLimbs)
+        } else {
+            // Nothing could be judged: point at the arms the reference shows here.
+            weak = Array(Segment.allCases.filter { $0.isArm && ref.ends($0) != nil }.compactMap(\.limb)
+                .sorted { Self.limbOrder.firstIndex(of: $0)! < Self.limbOrder.firstIndex(of: $1)! }.prefix(2))
+        }
         let rating: Rating = accuracy >= config.perfectAt ? .perfect : (accuracy >= config.goodAt ? .good : .miss)
         var points = 0
         switch rating {
@@ -502,7 +580,7 @@ public final class DanceScorer {
         longest = max(longest, combo)
         total += points
         let event = ScoreEvent(moveIndex: move.index, time: move.time, rating: rating, accuracy: accuracy,
-                               points: points, combo: combo, total: total)
+                               points: points, combo: combo, total: total, weakLimbs: weak)
         events.append(event)
         return event
     }

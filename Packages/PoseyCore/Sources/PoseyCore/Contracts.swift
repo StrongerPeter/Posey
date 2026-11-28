@@ -97,6 +97,11 @@ public enum Rating: String, Codable, Sendable, CaseIterable {
     case perfect, good, miss
 }
 
+/// A body part the scorer compares, so the screen can show which part was off.
+public enum Limb: String, Codable, Sendable, CaseIterable, Hashable {
+    case leftUpperArm, leftForearm, rightUpperArm, rightForearm, shoulders, head
+}
+
 public struct ScoreEvent: Codable, Sendable, Equatable {
     public var moveIndex: Int
     public var time: Double
@@ -109,9 +114,11 @@ public struct ScoreEvent: Codable, Sendable, Equatable {
     public var combo: Int
     /// Running total after this move.
     public var total: Int
-    public init(moveIndex: Int, time: Double, rating: Rating, accuracy: Double, points: Int, combo: Int, total: Int) {
+    /// The limbs that were clearly off at this move (empty on a clean Perfect, and when nothing could be judged).
+    public var weakLimbs: [Limb]
+    public init(moveIndex: Int, time: Double, rating: Rating, accuracy: Double, points: Int, combo: Int, total: Int, weakLimbs: [Limb] = []) {
         self.moveIndex = moveIndex; self.time = time; self.rating = rating; self.accuracy = accuracy
-        self.points = points; self.combo = combo; self.total = total
+        self.points = points; self.combo = combo; self.total = total; self.weakLimbs = weakLimbs
     }
 }
 

@@ -20,9 +20,13 @@ public struct SilhouetteFigure: View {
     public var tint: Color
     public var opacity: Double
     public var mood: PoseyMood
+    /// Parts to light: each is drawn in its colour on top of the body (inside its shape) with a soft glow around it.
+    public var limbGlow: [Limb: Color]
 
-    public init(pose: PoseFrame, fit: PoseFit = .identity, tint: Color, opacity: Double, mood: PoseyMood = .neutral) {
+    public init(pose: PoseFrame, fit: PoseFit = .identity, tint: Color, opacity: Double, mood: PoseyMood = .neutral,
+                limbGlow: [Limb: Color] = [:]) {
         self.pose = pose; self.fit = fit; self.tint = tint; self.opacity = opacity; self.mood = mood
+        self.limbGlow = limbGlow
     }
 
     public var body: some View {
@@ -34,6 +38,7 @@ public struct SilhouetteFigure: View {
             }
             guard let geometry else { return }
             FigureGeometry.draw(geometry, in: context, tint: tint, opacity: opacity, edge: PoseyTheme.silhouetteEdgeWidth)
+            if !limbGlow.isEmpty { FigureGeometry.drawGlow(geometry, limbGlow, in: context) }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -169,6 +174,8 @@ struct FigureGeometry {
     struct Capsule { var a: CGPoint; var ra: CGFloat; var b: CGPoint; var rb: CGFloat }
 
     var parts: [Capsule]
+    /// The parts that make up each scored limb (only limbs whose joints were seen).
+    var limbs: [Limb: [Capsule]] = [:]
     /// Shoulder width: every size is a multiple of it.
     var unit: CGFloat
     var neck: CGPoint
@@ -242,32 +249,39 @@ struct FigureGeometry {
         }
 
         var parts: [Capsule] = []
-        func cap(_ a: CGPoint?, _ ra: CGFloat, _ b: CGPoint?, _ rb: CGFloat) {
+        var limbs: [Limb: [Capsule]] = [:]
+        func cap(_ a: CGPoint?, _ ra: CGFloat, _ b: CGPoint?, _ rb: CGFloat, _ limb: Limb? = nil) {
             guard let a, let b else { return }
-            parts.append(Capsule(a: a, ra: ra * sw, b: b, rb: rb * sw))
+            let c = Capsule(a: a, ra: ra * sw, b: b, rb: rb * sw)
+            parts.append(c)
+            if let limb { limbs[limb, default: []].append(c) }
         }
 
         // Head, neck, torso, bars.
         let head = nose.map { move($0, up, T.bodyHeadLift * sw) } ?? move(neck, up, 0.75 * sw)
-        cap(head, T.bodyHead, head, T.bodyHead)
+        cap(head, T.bodyHead, head, T.bodyHead, .head)
         cap(neck, T.bodyNeck, head, T.bodyNeck)
         cap(chest, T.bodyChest, pelvis, T.bodyWaist)
-        if let ls, let rs { cap(ls, T.bodyShoulder, rs, T.bodyShoulder) }
+        if let ls, let rs { cap(ls, T.bodyShoulder, rs, T.bodyShoulder, .shoulders) }
         else { cap(neck, T.bodyShoulder, ls ?? rs, T.bodyShoulder) }
         let hipL = outward(lh!, 0.6), hipR = outward(rh!, 0.6)
         cap(hipL, 0.9 * T.bodyHip, hipR, 0.9 * T.bodyHip)
 
         // Arms: only between seen joints; a mitten only when the wrist is seen.
-        for (s, e, w) in [(ls, Joint.leftElbow, Joint.leftWrist), (rs, Joint.rightElbow, Joint.rightWrist)] {
+        let arms: [(CGPoint?, Joint, Joint, Limb, Limb)] = [
+            (ls, .leftElbow, .leftWrist, .leftUpperArm, .leftForearm),
+            (rs, .rightElbow, .rightWrist, .rightUpperArm, .rightForearm),
+        ]
+        for (s, e, w, upper, fore) in arms {
             guard let s, let elbow = p(e) else { continue }
-            cap(s, T.bodyShoulder, elbow, T.bodyElbow)
+            cap(s, T.bodyShoulder, elbow, T.bodyElbow, upper)
             guard let wrist = p(w) else { continue }
-            cap(elbow, T.bodyElbow, wrist, T.bodyWrist)
+            cap(elbow, T.bodyElbow, wrist, T.bodyWrist, fore)
             let d = dist(elbow, wrist)
             if d > 0.0001 {
                 let dir = CGVector(dx: (wrist.x - elbow.x) / d, dy: (wrist.y - elbow.y) / d)
                 let hand = move(wrist, dir, 0.55 * T.bodyHand * sw)
-                cap(hand, T.bodyHand, hand, T.bodyHand)
+                cap(hand, T.bodyHand, hand, T.bodyHand, fore)
             }
         }
 
@@ -288,7 +302,7 @@ struct FigureGeometry {
                 cap(ankle, T.bodyFootRadius, toe, T.bodyFootRadius)
             }
         }
-        return FigureGeometry(parts: parts, unit: sw, neck: neck, hasLegs: hasLegs)
+        return FigureGeometry(parts: parts, limbs: limbs, unit: sw, neck: neck, hasLegs: hasLegs)
     }
 
     /// The pose sized into `size`, plus the transform from the pose's aspect space (x * aspect, y) to the view.
@@ -333,7 +347,9 @@ struct FigureGeometry {
 
     func transformed(_ t: Transform) -> FigureGeometry {
         var g = self
-        g.parts = parts.map { Capsule(a: t.apply($0.a), ra: $0.ra * t.scale, b: t.apply($0.b), rb: $0.rb * t.scale) }
+        func map(_ c: Capsule) -> Capsule { Capsule(a: t.apply(c.a), ra: c.ra * t.scale, b: t.apply(c.b), rb: c.rb * t.scale) }
+        g.parts = parts.map(map)
+        g.limbs = limbs.mapValues { $0.map(map) }
         g.unit = unit * t.scale
         g.neck = t.apply(neck)
         return g
@@ -343,12 +359,16 @@ struct FigureGeometry {
 
     /// Every part in white, radii grown by `grow` (negative shrinks), as separate fills so overlaps never cancel.
     private func fillParts(_ l: GraphicsContext, grow: CGFloat) {
-        for c in parts {
+        Self.fill(parts, in: l, grow: grow, colour: .white)
+    }
+
+    static func fill(_ capsules: [Capsule], in l: GraphicsContext, grow: CGFloat, colour: Color) {
+        for c in capsules {
             let ra = max(0, c.ra + grow), rb = max(0, c.rb + grow)
-            l.fill(Path(ellipseIn: CGRect(x: c.a.x - ra, y: c.a.y - ra, width: ra * 2, height: ra * 2)), with: .color(.white))
+            l.fill(Path(ellipseIn: CGRect(x: c.a.x - ra, y: c.a.y - ra, width: ra * 2, height: ra * 2)), with: .color(colour))
             let d = dist(c.a, c.b)
             guard d > 0.0001 else { continue }
-            l.fill(Path(ellipseIn: CGRect(x: c.b.x - rb, y: c.b.y - rb, width: rb * 2, height: rb * 2)), with: .color(.white))
+            l.fill(Path(ellipseIn: CGRect(x: c.b.x - rb, y: c.b.y - rb, width: rb * 2, height: rb * 2)), with: .color(colour))
             guard d > abs(ra - rb) else { continue }
             // Outer tangents of the two circles.
             let alpha = atan2(c.b.y - c.a.y, c.b.x - c.a.x)
@@ -360,7 +380,7 @@ struct FigureGeometry {
             hull.addLine(to: at(c.b, rb, alpha - theta))
             hull.addLine(to: at(c.a, ra, alpha - theta))
             hull.closeSubpath()
-            l.fill(hull, with: .color(.white))
+            l.fill(hull, with: .color(colour))
         }
     }
 
@@ -372,6 +392,26 @@ struct FigureGeometry {
         let fillet = PoseyTheme.bodyFillet * unit
         if fillet >= 0.4 { c.addFilter(.blur(radius: fillet)) }
         c.drawLayer { l in fillParts(l, grow: grow) }
+    }
+
+    /// Lights limbs on top of the finished body: a soft glow around each (blurred, about 0.15 of shoulder width),
+    /// then the limb in its colour at full strength, clipped to the united shape. Two layers for all limbs together.
+    static func drawGlow(_ g: FigureGeometry, _ glow: [Limb: Color], in context: GraphicsContext) {
+        let lit = glow.compactMap { limb, colour in g.limbs[limb].map { ($0, colour) } }
+        guard !lit.isEmpty else { return }
+        var halo = context
+        halo.addFilter(.blur(radius: max(1, 0.15 * g.unit)))
+        halo.drawLayer { l in
+            for (caps, colour) in lit { fill(caps, in: l, grow: 0.05 * g.unit, colour: colour) }
+        }
+        context.drawLayer { l in
+            g.united(l, grow: 0, colour: .white)
+            var pour = l
+            pour.blendMode = .sourceIn
+            pour.drawLayer { limbs in
+                for (caps, colour) in lit { fill(caps, in: limbs, grow: 0, colour: colour) }
+            }
+        }
     }
 
     /// Draws Posey. `finish` false: the united shape in solid `tint` at `opacity` (pictograms).
@@ -491,10 +531,11 @@ public struct PoseyWordmark: View {
     }
 }
 
-#Preview("Over camera") {
+#Preview("Over camera, a limb lit") {
     ZStack {
         PoseyTheme.card.ignoresSafeArea()
-        SilhouetteFigure(pose: PoseySamples.waistUpPoses[3], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity)
+        SilhouetteFigure(pose: PoseySamples.waistUpPoses[3], tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity,
+                         limbGlow: [.rightForearm: PoseyTheme.good, .leftUpperArm: PoseyTheme.miss])
             .ignoresSafeArea()
     }
 }

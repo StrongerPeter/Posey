@@ -7,21 +7,31 @@ import PoseyScore
 import PoseyCamera
 
 /// One play of one dance: music, camera, scoring and the take recording.
+/// With `practice` set it loops that stretch at half speed with no score and no recording.
 @MainActor
 final class DanceRun: ObservableObject {
-    enum Phase: Equatable { case preparing, countdown(Int), dancing, finished }
+    enum Phase: Equatable { case preparing, framing(ready: Bool), countdown(Int), dancing, finished }
+
+    /// Where the song is, so any thread can turn "now" into song time.
+    private struct Clock { var host: Double; var song: Double; var rate: Double }
 
     let dance: LearnedDance
     let moves: [Move]
+    let practice: ClosedRange<Double>?
     let camera = LiveCamera()
-    private let scorer: DanceScorer
-    private let player: AVPlayer
+    let player: AVPlayer
+    private var scorer: DanceScorer
+    private let config: ScoringConfig
     private let recorder = TakeRecorder()
-    private let anchor = OSAllocatedUnfairLock<Double?>(initialState: nil)
+    private let clock = OSAllocatedUnfairLock<Clock?>(initialState: nil)
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var recording = false
     private var runTask: Task<Void, Never>?
+    private var framedSince: Double?
+    private var recordStartHost: Double?
+    private var danceStartHost: Double?
+    private var danceEndHost: Double?
 
     @Published private(set) var phase: Phase = .preparing
     @Published private(set) var score = 0
@@ -33,16 +43,22 @@ final class DanceRun: ObservableObject {
     private(set) var summary: ScoreSummary?
     private(set) var takeURL: URL?
     var onFinished: ((ScoreSummary) -> Void)?
+    var liveAspect: Double
 
     /// The dance ends when the dancer leaves the frame, not when the file ends.
     let endTime: Double
+    /// How far ahead of the music Posey is drawn, so you can follow rather than react.
+    let puppetLead = 0.2
+    var rate: Double { practice == nil ? 1 : 0.5 }
 
-    init(dance: LearnedDance, moves: [Move], screenAspect: Double) {
+    init(dance: LearnedDance, moves: [Move], screenAspect: Double, practice: ClosedRange<Double>? = nil) {
         self.dance = dance
-        self.moves = moves
+        self.practice = practice
+        self.moves = practice.map { range in moves.filter { range.contains($0.time) } } ?? moves
         var config = ScoringConfig()
         config.liveAspect = screenAspect
-        self.scorer = DanceScorer(timeline: dance.timeline, moves: moves, config: config)
+        self.config = config
+        self.scorer = DanceScorer(timeline: dance.timeline, moves: self.moves, config: config)
         self.liveAspect = screenAspect
         self.player = AVPlayer(url: dance.videoURL)
         let lastBody = dance.timeline.frames.last(where: { $0.seen(.leftShoulder) != nil && $0.seen(.rightShoulder) != nil })?.time
@@ -57,10 +73,13 @@ final class DanceRun: ObservableObject {
         return PoseFit(scaleX: scaleX, scaleY: scaleY, offsetX: (1 - scaleX) / 2, offsetY: (1 - scaleY) / 2)
     }
 
-    /// Song time now. Before the music starts it is negative during the countdown.
+    private var startTime: Double { practice?.lowerBound ?? 0 }
+    private var stopTime: Double { practice?.upperBound ?? endTime }
+
+    /// Song time now. Before the music starts it sits at the start.
     var songTime: Double {
-        guard let a = anchor.withLock({ $0 }) else { return 0 }
-        return CACurrentMediaTime() - a
+        guard let c = clock.withLock({ $0 }) else { return startTime }
+        return c.song + (CACurrentMediaTime() - c.host) * c.rate
     }
 
     func start(record: Bool) {
@@ -71,16 +90,32 @@ final class DanceRun: ObservableObject {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
         guard await camera.start() else { cameraDenied = true; return }
-        if record {
-            do { try await recorder.start(); recording = true } catch { recording = false }
-        }
-        let lock = anchor
+        let lock = clock
+        let idle = startTime
         camera.setClock { [lock] in
-            guard let a = lock.withLock({ $0 }) else { return -1 }
-            return CACurrentMediaTime() - a
+            guard let c = lock.withLock({ $0 }) else { return idle }
+            return c.song + (CACurrentMediaTime() - c.host) * c.rate
         }
         camera.onPose = { [weak self] pose in self?.took(pose) }
-        _ = await player.preroll(atRate: 1)
+        player.currentItem?.audioTimePitchAlgorithm = .timeDomain
+        await player.seek(to: CMTime(seconds: startTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+
+        // Wait until the camera can see the head and both arms, held for a moment. Give up waiting after a while.
+        phase = .framing(ready: false)
+        let waitStart = CACurrentMediaTime()
+        while !Task.isCancelled {
+            let now = CACurrentMediaTime()
+            if let since = framedSince, now - since > 0.7 { break }
+            if now - waitStart > 20 { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        if Task.isCancelled { return }
+        phase = .framing(ready: true)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+
+        if record && practice == nil {
+            do { try await recorder.start(); recording = true; recordStartHost = CACurrentMediaTime() } catch { recording = false }
+        }
         for n in stride(from: 3, through: 1, by: -1) {
             phase = .countdown(n)
             SoundBoard.shared.play(.count)
@@ -89,34 +124,63 @@ final class DanceRun: ObservableObject {
         }
         phase = .dancing
         SoundBoard.shared.play(.go)
-        anchor.withLock { $0 = CACurrentMediaTime() }
-        player.play()
+        danceStartHost = CACurrentMediaTime()
+        let first = Clock(host: CACurrentMediaTime(), song: startTime, rate: rate)
+        clock.withLock { $0 = first }
+        player.playImmediately(atRate: Float(rate))
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self, self.phase == .dancing else { return }
                 let t = time.seconds
-                if self.player.timeControlStatus == .playing, t > 0.05 {
-                    self.anchor.withLock { $0 = CACurrentMediaTime() - t }
+                if self.player.timeControlStatus == .playing, t > self.startTime + 0.05 {
+                    let now = Clock(host: CACurrentMediaTime(), song: t, rate: self.rate)
+                    self.clock.withLock { $0 = now }
                 }
-                if t >= self.endTime { self.finish() }
+                if t >= self.stopTime { self.practice == nil ? self.finish() : self.loop() }
             }
         }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: player.currentItem, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.finish() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.practice == nil ? self.finish() : self.loop()
+            }
+        }
+    }
+
+    /// Practice: back to the start of the stretch, with a fresh scorer.
+    private func loop() {
+        guard phase == .dancing else { return }
+        scorer = DanceScorer(timeline: dance.timeline, moves: moves, config: config)
+        let held = Clock(host: CACurrentMediaTime(), song: startTime, rate: 0)
+        clock.withLock { $0 = held }
+        player.seek(to: CMTime(seconds: startTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.phase == .dancing else { return }
+                let again = Clock(host: CACurrentMediaTime(), song: self.startTime, rate: self.rate)
+                self.clock.withLock { $0 = again }
+                self.player.playImmediately(atRate: Float(self.rate))
+            }
         }
     }
 
     private func took(_ pose: PoseFrame) {
-        guard phase == .dancing || phase != .finished else { return }
+        guard phase != .finished else { return }
+        if case .framing(false) = phase {
+            let arms: [Joint] = [.nose, .leftShoulder, .rightShoulder, .leftElbow, .rightElbow]
+            var framed = arms.allSatisfy { pose.seen($0) != nil }
+            if framed, let l = pose.seen(.leftShoulder), let r = pose.seen(.rightShoulder) {
+                // Too close: the shoulders fill the screen and the arms cannot stay in frame.
+                framed = abs(l.x - r.x) < 0.6
+            }
+            if framed { if framedSince == nil { framedSince = CACurrentMediaTime() } } else { framedSince = nil }
+        }
         let reference = dance.timeline.frame(at: max(0, pose.time))
         if let next = PoseFitter.fit(reference: reference, live: pose, previous: fit, referenceAspect: dance.timeline.aspect, liveAspect: liveAspect) {
             fit = next
         }
-        guard phase == .dancing, pose.time >= 0 else { return }
+        guard phase == .dancing else { return }
         for event in scorer.ingest(pose) { apply(event) }
     }
-
-    var liveAspect: Double = 9.0 / 19.5
 
     private func apply(_ event: ScoreEvent) {
         score = event.total
@@ -129,6 +193,7 @@ final class DanceRun: ObservableObject {
     private func finish() {
         guard phase == .dancing else { return }
         phase = .finished
+        danceEndHost = CACurrentMediaTime()
         player.pause()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
@@ -144,13 +209,72 @@ final class DanceRun: ObservableObject {
         }
     }
 
-    /// Stops the take recording (it runs on through the end sequence) and returns the movie.
+    /// Stops the take recording (it runs on through the end sequence) and returns a short cut of it:
+    /// the best five seconds of the dance, then the end sequence.
     func finishRecording() async -> URL? {
         guard recording else { return nil }
         recording = false
-        let url = try? await recorder.stop()
-        takeURL = url
-        return url
+        guard let full = try? await recorder.stop() else { return nil }
+        let short = await shorten(full)
+        takeURL = short
+        return short
+    }
+
+    private func shorten(_ url: URL) async -> URL {
+        guard let recordStartHost, let danceStartHost, let danceEndHost, let summary else { return url }
+        let danceOffset = danceStartHost - recordStartHost
+        let best = DanceRun.bestWindow(in: summary.events, length: 5, end: endTime)
+        let asset = AVURLAsset(url: url)
+        do {
+            let duration = try await asset.load(.duration).seconds
+            let endStart = max(0, danceEndHost - recordStartHost - 0.4)
+            let clipStart = max(0, danceOffset + best)
+            let clipEnd = min(clipStart + 5, endStart)
+            guard clipEnd - clipStart > 1.5, duration - endStart > 1 else { return url }
+            let ranges = [CMTimeRange(start: CMTime(seconds: clipStart, preferredTimescale: 600), end: CMTime(seconds: clipEnd, preferredTimescale: 600)),
+                          CMTimeRange(start: CMTime(seconds: endStart, preferredTimescale: 600), end: CMTime(seconds: duration, preferredTimescale: 600))]
+            let composition = AVMutableComposition()
+            for type in [AVMediaType.video, .audio] {
+                guard let source = try await asset.loadTracks(withMediaType: type).first,
+                      let track = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+                var at = CMTime.zero
+                for range in ranges {
+                    try track.insertTimeRange(range, of: source, at: at)
+                    at = at + range.duration
+                }
+                if type == .video { track.preferredTransform = try await source.load(.preferredTransform) }
+            }
+            guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else { return url }
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("posey-share-\(UUID().uuidString).mp4")
+            try await export.export(to: out, as: .mp4)
+            return out
+        } catch {
+            return url
+        }
+    }
+
+    /// The start (song time) of the stretch of `length` seconds that scored the most.
+    static func bestWindow(in events: [ScoreEvent], length: Double, end: Double) -> Double {
+        var best = 0.0, bestPoints = -1
+        for event in events {
+            let start = max(0, min(event.time - 0.6, end - length))
+            let points = events.filter { $0.time >= start && $0.time <= start + length }.reduce(0) { $0 + $1.points }
+            if points > bestPoints { bestPoints = points; best = start }
+        }
+        return best
+    }
+
+    /// The stretch (song time) around the weakest moves, for practice.
+    static func hardestStretch(in events: [ScoreEvent], length: Double = 4, end: Double) -> ClosedRange<Double> {
+        var best = 0.0, worst = Double.infinity
+        for event in events {
+            let start = max(0, min(event.time - 1.0, end - length))
+            let inside = events.filter { $0.time >= start + 0.5 && $0.time <= start + length }
+            guard inside.count >= 2 else { continue }
+            let mean = inside.reduce(0) { $0 + $1.accuracy } / Double(inside.count)
+            if mean < worst { worst = mean; best = start }
+        }
+        return best...min(end, best + length)
     }
 
     func cancel() {
@@ -160,7 +284,7 @@ final class DanceRun: ObservableObject {
         timeObserver = nil
         camera.onPose = nil
         camera.stop()
-        if recording { Task { _ = try? await recorder.stop() } }
+        if recording { recording = false; Task { _ = try? await recorder.stop() } }
         phase = .finished
     }
 

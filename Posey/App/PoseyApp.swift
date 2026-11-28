@@ -44,7 +44,8 @@ struct RootView: View {
             LearningScreen(progress: model.learnProgress, pose: nil)
         case .dancing:
             if let run = model.run {
-                DanceScreen(run: run, target: model.target, onQuit: { model.backToPick() })
+                DanceScreen(run: run, target: model.target, onQuit: { model.quitDance() })
+                    .id(ObjectIdentifier(run))
             }
         case .end:
             if let summary = model.summary {
@@ -56,6 +57,7 @@ struct RootView: View {
                             },
                             onShare: { card in shareCard = card; sharing = true },
                             onBoard: { model.stage = .board },
+                            onPractise: { model.practise() },
                             onAgain: { model.startDance() },
                             onPickAnother: { model.backToPick() })
             }

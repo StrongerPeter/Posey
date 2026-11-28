@@ -102,6 +102,29 @@ final class AppModel: ObservableObject {
         run.start(record: recordTakes)
     }
 
+    /// Loop the weakest stretch of the last run at half speed.
+    func practise() {
+        guard let dance, let summary else { return }
+        let last = run
+        let range = DanceRun.hardestStretch(in: summary.events, end: last?.endTime ?? dance.timeline.duration)
+        last?.cancel()
+        let run = DanceRun(dance: dance, moves: moves, screenAspect: screenAspect, practice: range)
+        self.run = run
+        stage = .dancing
+        run.start(record: false)
+    }
+
+    /// Leaving a practice loop goes back to the end sequence; leaving a dance goes back to the list.
+    func quitDance() {
+        if run?.practice != nil, summary != nil {
+            run?.cancel()
+            takeReady = true
+            stage = .end
+        } else {
+            backToPick()
+        }
+    }
+
     func backToPick() {
         learnTask?.cancel()
         run?.cancel()
@@ -111,7 +134,7 @@ final class AppModel: ObservableObject {
 
     /// The end sequence's share card is on screen: close the recording so it can be shared.
     func closeTake() {
-        guard !takeReady, let run else { takeReady = true; return }
+        guard !takeReady, let run, run.practice == nil else { takeReady = true; return }
         Task { [weak self] in
             // Let the finished card sit in the video for a moment.
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -134,8 +157,8 @@ final class AppModel: ObservableObject {
         if let sample = items.first { pick(sample) }
     }
 
-    var bestPose: PoseFrame? { summary?.bestMove.flatMap { run?.drawTimeline.frame(at: $0.time) } }
-    var worstPose: PoseFrame? { summary?.worstMove.flatMap { run?.drawTimeline.frame(at: $0.time) } }
+    var bestPose: PoseFrame? { summary?.bestMove.flatMap { dance?.timeline.frame(at: $0.time) } }
+    var worstPose: PoseFrame? { summary?.worstMove.flatMap { dance?.timeline.frame(at: $0.time) } }
 
     /// Example friends for the demo board. Scores sit around a decent run so the climb is worth watching.
     let friends: [BoardRow] = [

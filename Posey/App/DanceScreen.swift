@@ -1,14 +1,17 @@
 import SwiftUI
+import AVFoundation
 import PoseyCore
 import PoseyDesign
 import PoseyScreens
 import PoseyCamera
 
-/// The camera with the silhouette over the person, and the score on top.
+/// The camera with Posey over the person, the original video in a corner, and the score on top.
 struct DanceScreen: View {
     @ObservedObject var run: DanceRun
     var target: Int? = nil
     var onQuit: () -> Void
+
+    private var isPractice: Bool { run.practice != nil }
 
     var body: some View {
         ZStack {
@@ -17,18 +20,38 @@ struct DanceScreen: View {
 
             TimelineView(.animation) { _ in
                 let t = max(0, run.songTime)
-                let sinceEvent = t - run.lastEventAt
+                let sinceEvent = (t - run.lastEventAt) / run.rate
                 let lit = sinceEvent >= 0 && sinceEvent < PoseyTheme.silhouetteFlash ? run.lastEvent?.rating : nil
-                let pose = run.drawTimeline.frame(at: min(t, run.endTime))
+                let weak = sinceEvent >= 0 && sinceEvent < 0.7 ? (run.lastEvent?.weakLimbs ?? []) : []
+                // Posey leads the music a little so you can follow rather than react.
+                let pose = run.drawTimeline.frame(at: min(t + run.puppetLead * run.rate, run.endTime))
                 ZStack {
-                    silhouette(time: t, pose: pose, lit: lit)
+                    silhouette(pose: pose, lit: lit, weak: weak)
                         .ignoresSafeArea()
-                    DanceHUD(score: run.score, combo: run.combo, lastEvent: run.lastEvent,
-                             progress: run.progress, lane: lane(at: t), secondsPerGap: run.secondsPerGap)
+                    if isPractice {
+                        PracticeBar(lastEvent: run.lastEvent, onDone: onQuit)
+                    } else {
+                        DanceHUD(score: run.score, combo: run.combo, lastEvent: run.lastEvent,
+                                 progress: run.progress, lane: lane(at: t), secondsPerGap: run.secondsPerGap)
+                    }
                 }
             }
 
-            if case .countdown(let n) = run.phase {
+            // The original dancer, small, top right under the combo.
+            OriginalVideo(player: run.player)
+                .aspectRatio(run.dance.timeline.aspect, contentMode: .fit)
+                .frame(width: 104)
+                .clipShape(RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous).strokeBorder(PoseyTheme.ink.opacity(0.8), lineWidth: 2))
+                .shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius, y: PoseyTheme.videoShadowY)
+                .padding(.trailing, PoseyTheme.margin)
+                .padding(.top, 76)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+
+            switch run.phase {
+            case .framing(let ready):
+                FramingOverlay(ready: ready, hint: "Step back so I can see your arms")
+            case .countdown(let n):
                 CountdownOverlay(count: n)
                 if let target {
                     Text("Beat \(target.formatted(.number))")
@@ -38,6 +61,8 @@ struct DanceScreen: View {
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 120)
                 }
+            default:
+                EmptyView()
             }
             if run.cameraDenied {
                 Text("Allow the camera in Settings to dance.")
@@ -72,7 +97,7 @@ struct DanceScreen: View {
         return out
     }
 
-    private func silhouette(time: Double, pose: PoseFrame, lit: Rating?) -> some View {
+    private func silhouette(pose: PoseFrame, lit: Rating?, weak: [Limb]) -> some View {
         let tint: Color = lit == .perfect ? PoseyTheme.perfect : (lit == .good ? PoseyTheme.good : PoseyTheme.silhouette)
         let opacity: Double = {
             switch lit {
@@ -81,7 +106,30 @@ struct DanceScreen: View {
             case nil: return PoseyTheme.silhouetteOpacity
             }
         }()
-        let mood: PoseyMood = .neutral
-        return SilhouetteFigure(pose: pose, fit: run.fit, tint: tint, opacity: opacity, mood: mood)
+        var glow: [Limb: Color] = [:]
+        for limb in weak { glow[limb] = PoseyTheme.miss }
+        return SilhouetteFigure(pose: pose, fit: run.fit, tint: tint, opacity: opacity, limbGlow: glow)
+    }
+}
+
+/// The dance video itself, playing from the run's player.
+struct OriginalVideo: UIViewRepresentable {
+    let player: AVPlayer
+
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
+        view.playerLayer.videoGravity = .resizeAspectFill
+        view.playerLayer.player = player
+        view.backgroundColor = .black
+        return view
+    }
+
+    func updateUIView(_ view: PlayerView, context: Context) {
+        if view.playerLayer.player !== player { view.playerLayer.player = player }
     }
 }

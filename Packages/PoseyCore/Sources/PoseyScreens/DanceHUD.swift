@@ -29,9 +29,6 @@ public struct DanceHUD: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shownScore: Double = 0
-    @State private var popRating: Rating?
-    @State private var popScale: CGFloat = 1
-    @State private var popOpacity: Double = 0
 
     public init(score: Int, combo: Int, lastEvent: ScoreEvent?, progress: Double, lane: [LaneMove], secondsPerGap: Double) {
         self.score = score; self.combo = combo; self.lastEvent = lastEvent
@@ -43,7 +40,7 @@ public struct DanceHUD: View {
             topRow
                 .padding(.horizontal, PoseyTheme.margin)
                 .padding(.top, PoseyTheme.unit)
-            ratingWord
+            RatingPop(lastEvent: lastEvent)
                 .padding(.top, PoseyTheme.unit * 2)
             Spacer(minLength: 0)
             laneBand
@@ -56,7 +53,6 @@ public struct DanceHUD: View {
                 withAnimation(.easeOut(duration: PoseyTheme.standard)) { shownScore = Double(new) }
             }
         }
-        .task(id: lastEvent?.moveIndex) { await pop() }
     }
 
     // MARK: Score, combo, rating word
@@ -77,44 +73,6 @@ public struct DanceHUD: View {
                 .accessibilityLabel("Combo \(combo)")
         }
         .overVideo()
-    }
-
-    private var ratingWord: some View {
-        // A fixed slot so nothing moves when the word appears.
-        ZStack {
-            if let rating = popRating {
-                HardShadowText(text: rating.word, font: PoseyTheme.displayFont(size: PoseyTheme.ratingWordSize), colour: rating.colour)
-                    .opacity(rating == .miss ? PoseyTheme.missWordOpacity : 1)
-                    .scaleEffect(popScale)
-                    .opacity(popOpacity)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: PoseyTheme.ratingWordSize * 1.6)
-        .accessibilityHidden(true)
-    }
-
-    /// Pops in to `ratingPopScale`, settles to 1, holds, fades. Reduce Motion: fade only.
-    @MainActor private func pop() async {
-        guard let event = lastEvent else { return }
-        popRating = event.rating
-        if reduceMotion {
-            popScale = 1
-            withAnimation(.easeOut(duration: PoseyTheme.ratingPopIn)) { popOpacity = 1 }
-            try? await Task.sleep(for: .seconds(PoseyTheme.ratingPopIn + PoseyTheme.ratingHold))
-        } else {
-            popScale = 0.6
-            popOpacity = 0
-            withAnimation(.easeOut(duration: PoseyTheme.ratingPopIn)) {
-                popScale = PoseyTheme.ratingPopScale
-                popOpacity = 1
-            }
-            try? await Task.sleep(for: .seconds(PoseyTheme.ratingPopIn))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: PoseyTheme.ratingPopIn)) { popScale = 1 }
-            try? await Task.sleep(for: .seconds(PoseyTheme.ratingHold))
-        }
-        guard !Task.isCancelled else { return }
-        withAnimation(.easeIn(duration: PoseyTheme.ratingFadeOut)) { popOpacity = 0 }
     }
 
     // MARK: Moves lane
