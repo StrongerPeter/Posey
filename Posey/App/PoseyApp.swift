@@ -33,7 +33,10 @@ struct RootView: View {
             ZStack {
                 PoseyTheme.ground.ignoresSafeArea()
                 #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("-poseyGallery") { PuppetGallery() } else { content }
+                if ProcessInfo.processInfo.arguments.contains("-poseyGallery") { PuppetGallery() }
+                else if ProcessInfo.processInfo.arguments.contains("-poseyPaywall") {
+                    PaywallPreviewRoot(aspect: geo.size.width / max(1, geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom))
+                } else { content }
                 #else
                 content
                 #endif
@@ -90,11 +93,28 @@ struct RootView: View {
                             onShare: { clean in shareClean = clean; sharing = true },
                             onPractise: { model.practise() },
                             onAgain: { model.startDance() },
-                            onPickAnother: { model.backToPick() })
+                            onPickAnother: { model.backToPick() },
+                            heroURL: heroURL, heroPose: heroPose)
             }
         case .board:
             BoardScreen(rows: model.board, onAgain: { model.startDance() }, onDone: { model.stage = .end })
         }
+    }
+
+    /// The paywall's hero. In Debug, with no dance learned (the simulator cannot run Vision), the bundled polka video.
+    private var heroURL: URL? {
+        #if DEBUG
+        return model.heroURL ?? DebugHero.url
+        #else
+        return model.heroURL
+        #endif
+    }
+
+    private var heroPose: (Double) -> PoseFrame? {
+        #if DEBUG
+        if model.heroURL == nil { return { DebugHero.pose($0) } }
+        #endif
+        return { [model] in model.heroPose($0) }
     }
 
     private var shareItems: [Any] {
@@ -127,6 +147,53 @@ extension AppModel {
         takeURL = nil
         takeReady = false
         stage = .end
+    }
+}
+#endif
+
+#if DEBUG
+/// Debug only: the bundled polka dance and its poses, read on the Mac into Spike/out-davfa3/timeline.json (Vision
+/// cannot run in the simulator). Used by `-poseyPaywall`, and by the end sequence when no dance has been learned.
+enum DebugHero {
+    static let url = Bundle.main.url(forResource: "trend-polka", withExtension: "mp4")
+    static let timeline: PoseTimeline? = {
+        let file = URL(fileURLWithPath: "/Users/pgill1/Developer/Codex/posey/Spike/out-davfa3/timeline.json")
+        guard let data = try? Data(contentsOf: file),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let fps = root["fps"] as? Double, let raw = root["frames"] as? [[String: Any]] else { return nil }
+        let width = root["width"] as? Double ?? 9, height = root["height"] as? Double ?? 16
+        let frames = raw.compactMap { f -> PoseFrame? in
+            guard let i = f["i"] as? Int, let j = f["joints"] as? [String: [String: Double]] else { return nil }
+            var joints: [Joint: JointPoint] = [:]
+            for (name, v) in j {
+                guard let joint = Joint(rawValue: name), let x = v["x"], let y = v["y"] else { continue }
+                // The file's origin is lower left (Vision); poses here are top left.
+                joints[joint] = JointPoint(x: x, y: 1 - y, confidence: v["c"] ?? 1)
+            }
+            return PoseFrame(time: Double(i) / fps, joints: joints)
+        }
+        guard let last = frames.last else { return nil }
+        return PoseTimeline(duration: last.time, frameRate: fps, aspect: width / height, frames: frames)
+    }()
+
+    static func pose(_ seconds: Double) -> PoseFrame? { timeline?.frame(at: seconds) }
+}
+
+/// Debug only: `-poseyPaywall` opens the paywall on its own, with the bundled dance as the hero.
+/// Add `-poseyPaywallAutoBuy` to tap the button after about 6 s, or `-poseyPaywallState weekly|purchased`.
+private struct PaywallPreviewRoot: View {
+    let aspect: Double
+    @State private var open = true
+
+    var body: some View {
+        ZStack {
+            if open {
+                PaywallScreen(clipURL: nil, screenAspect: aspect, heroURL: DebugHero.url, heroPose: { DebugHero.pose($0) },
+                              onPurchase: { open = false }, onClose: { open = false })
+            } else {
+                Button("Open the paywall") { open = true }.buttonStyle(PoseyButtonStyle(.secondary)).padding()
+            }
+        }
     }
 }
 #endif

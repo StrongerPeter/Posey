@@ -95,6 +95,9 @@ public struct EndSequence: View {
     public var onPractise: (() -> Void)?
     public var onAgain: () -> Void
     public var onPickAnother: () -> Void
+    /// The paywall's hero: the dance video and the dancer's pose at a time into it.
+    public var heroURL: URL?
+    public var heroPose: ((Double) -> PoseFrame?)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
@@ -121,13 +124,15 @@ public struct EndSequence: View {
                 onPurchase: @escaping () -> Void = {}, onResetPro: @escaping () -> Void = {},
                 onShare: @escaping (Bool) -> Void,
                 onPractise: (() -> Void)? = nil,
-                onAgain: @escaping () -> Void, onPickAnother: @escaping () -> Void) {
+                onAgain: @escaping () -> Void, onPickAnother: @escaping () -> Void,
+                heroURL: URL? = nil, heroPose: ((Double) -> PoseFrame?)? = nil) {
         self.summary = summary; self.bestPose = bestPose; self.board = board; self.youImage = youImage
         self.code = code; self.link = link; self.takeReady = takeReady
         self.clipURL = clipURL; self.clipPose = clipPose; self.screenAspect = screenAspect
         self.isPro = isPro; self.sharing = sharing
         self.onCue = onCue; self.onPurchase = onPurchase; self.onResetPro = onResetPro; self.onShare = onShare
         self.onPractise = onPractise; self.onAgain = onAgain; self.onPickAnother = onPickAnother
+        self.heroURL = heroURL; self.heroPose = heroPose
     }
 
     private var podium: PodiumModel { PodiumModel(board: board, total: summary.total) }
@@ -180,6 +185,14 @@ public struct EndSequence: View {
             if paywallUp || sharing { clip.pause() } else { clip.play() }
         }
         .onDisappear { clip.pause() }
+        #if DEBUG
+        // Debug only, for screen recordings: `-poseyEndPaywall` opens the paywall about 2 s after the share card lands.
+        .task(id: page == 2 && cardDone) {
+            guard page == 2, cardDone, !isPro, ProcessInfo.processInfo.arguments.contains("-poseyEndPaywall") else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled, overlayOn { setOverlay(false) }
+        }
+        #endif
         .onChange(of: isPro) { _, pro in
             guard pro else { setOverlay(true); return }
             paywallUp = false
@@ -193,7 +206,7 @@ public struct EndSequence: View {
         }
         .sheet(isPresented: $paywallUp) {
             PaywallScreen(clipURL: clipURL, clipPose: clipPose, placeholder: pose, screenAspect: screenAspect,
-                          onPurchase: onPurchase, onClose: { paywallUp = false })
+                          heroURL: heroURL, heroPose: heroPose, onPurchase: onPurchase, onClose: { paywallUp = false })
                 .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(PoseyTheme.ground)
