@@ -71,13 +71,7 @@ final class AppModel: ObservableObject {
             startDance()
             return
         }
-        if let dance = learner.cached(for: item.url) {
-            let moves = MoveFinder.moves(in: dance.timeline)
-            learned[item.url] = (dance, moves)
-            self.dance = dance; self.moves = moves
-            startDance()
-            return
-        }
+        // No disk cache on purpose: learning takes a few seconds and the learning screen is worth seeing.
         learnProgress = 0
         learnFrame = nil
         stage = .learning
