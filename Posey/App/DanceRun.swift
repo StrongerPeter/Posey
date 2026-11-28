@@ -32,6 +32,12 @@ final class DanceRun: ObservableObject {
     private var recordStartHost: Double?
     private var danceStartHost: Double?
     private var danceEndHost: Double?
+    private var cleanStartHost: Double?
+    private var fitLog: [(time: Double, fit: PoseFit)] = []
+    /// A 5 s clip of the camera with nothing drawn on it and the song as its sound, once it has been made.
+    @Published private(set) var clipURL: URL?
+    /// Song time at which that clip starts.
+    private(set) var clipStart: Double = 0
 
     @Published private(set) var phase: Phase = .preparing
     @Published private(set) var score = 0
@@ -43,6 +49,7 @@ final class DanceRun: ObservableObject {
     private(set) var summary: ScoreSummary?
     private(set) var takeURL: URL?
     var onFinished: ((ScoreSummary) -> Void)?
+    var onClip: ((URL) -> Void)?
     var liveAspect: Double
 
     /// The dance ends when the dancer leaves the frame, not when the file ends.
@@ -125,6 +132,7 @@ final class DanceRun: ObservableObject {
         phase = .dancing
         SoundBoard.shared.play(.go)
         danceStartHost = CACurrentMediaTime()
+        if practice == nil, camera.startCleanRecording() { cleanStartHost = CACurrentMediaTime() }
         let first = Clock(host: CACurrentMediaTime(), song: startTime, rate: rate)
         clock.withLock { $0 = first }
         player.playImmediately(atRate: Float(rate))
@@ -179,6 +187,7 @@ final class DanceRun: ObservableObject {
             fit = next
         }
         guard phase == .dancing else { return }
+        if practice == nil { fitLog.append((pose.time, fit)) }
         for event in scorer.ingest(pose) { apply(event) }
     }
 
@@ -201,11 +210,13 @@ final class DanceRun: ObservableObject {
         summary = result
         score = result.total
         Task { [weak self] in
-            // Hold a beat on the last rating before the end sequence takes over. The recording keeps running.
-            try? await Task.sleep(nanoseconds: 600_000_000)
             guard let self else { return }
+            // Close the clean camera recording first, then hold a beat on the last rating.
+            let clean = await self.camera.stopCleanRecording()
+            try? await Task.sleep(nanoseconds: 500_000_000)
             self.camera.stop()
             self.onFinished?(result)
+            if let clean { await self.makeClip(from: clean, summary: result) }
         }
     }
 
@@ -251,6 +262,51 @@ final class DanceRun: ObservableObject {
         } catch {
             return url
         }
+    }
+
+    /// Cuts the best five seconds out of the clean camera recording and lays the song under it.
+    private func makeClip(from clean: URL, summary: ScoreSummary) async {
+        guard let cleanStartHost, let danceStartHost else { return }
+        let best = DanceRun.bestWindow(in: summary.events, length: 5, end: endTime)
+        // The clean recording started a moment after the song did.
+        let lag = cleanStartHost - danceStartHost
+        let video = AVURLAsset(url: clean), song = AVURLAsset(url: dance.videoURL)
+        do {
+            let videoDuration = try await video.load(.duration).seconds
+            let start = max(0, best - lag)
+            let length = min(5, videoDuration - start)
+            guard length > 1.5 else { return }
+            let composition = AVMutableComposition()
+            let range = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600), duration: CMTime(seconds: length, preferredTimescale: 600))
+            if let source = try await video.loadTracks(withMediaType: .video).first,
+               let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                try track.insertTimeRange(range, of: source, at: .zero)
+                track.preferredTransform = try await source.load(.preferredTransform)
+            }
+            if let source = try await song.loadTracks(withMediaType: .audio).first,
+               let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                let songRange = CMTimeRange(start: CMTime(seconds: start + lag, preferredTimescale: 600), duration: range.duration)
+                try? track.insertTimeRange(songRange, of: source, at: .zero)
+            }
+            guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else { return }
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("posey-clean-\(UUID().uuidString).mp4")
+            try await export.export(to: out, as: .mp4)
+            clipStart = start + lag
+            clipURL = out
+            onClip?(out)
+        } catch {
+            print("POSEY clip failed: \(error)")
+        }
+    }
+
+    /// What was drawn over the person at a moment of the clean clip: the reference pose and where it sat.
+    func clipPose(at seconds: Double) -> (PoseFrame, PoseFit)? {
+        guard clipURL != nil, !fitLog.isEmpty else { return nil }
+        let t = clipStart + seconds
+        var lo = 0, hi = fitLog.count - 1
+        while hi - lo > 1 { let mid = (lo + hi) / 2; if fitLog[mid].time <= t { lo = mid } else { hi = mid } }
+        let pose = drawTimeline.frame(at: min(t + puppetLead, endTime))
+        return (pose, fitLog[abs(fitLog[lo].time - t) <= abs(fitLog[hi].time - t) ? lo : hi].fit)
     }
 
     /// The start (song time) of the stretch of `length` seconds that scored the most.

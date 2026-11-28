@@ -44,7 +44,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch model.stage {
         case .pick:
-            PickScreen(items: model.items, onPick: { model.pick($0) }, onAdd: { model.add($0) })
+            PickScreen(items: model.items, trending: model.trending, isPro: model.isPro, onPick: { model.pick($0) }, onAdd: { model.add($0) })
                 #if DEBUG
                 // Debug only: hold a finger on the pick screen for 1.5 s to open the end sequence with sample scores.
                 .simultaneousGesture(LongPressGesture(minimumDuration: 1.5).onEnded { _ in model.showSampleEnd() })

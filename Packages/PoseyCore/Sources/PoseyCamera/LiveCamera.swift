@@ -84,10 +84,34 @@ import Vision
 
     public func stop() {
         wantsRunning = false
+        // Finish a clean take rather than lose it; stopCleanRecording() hands back its URL afterwards.
+        if worker.hasCleanTake {
+            let worker = self.worker
+            cleanFinish = Task { await worker.endCleanTake() }
+        }
         worker.stopRunning()
         pose = nil
         analysedFPS = 0
         fpsCount = 0
+    }
+
+    /// A clean take that stop() finished, waiting for stopCleanRecording() to collect it.
+    private var cleanFinish: Task<URL?, Never>?
+
+    /// Starts writing the upright, mirrored camera picture to a temporary movie file. false if it could not start
+    /// (camera not running yet, already recording, or the writer failed). Silent: the app adds the song afterwards.
+    public func startCleanRecording() -> Bool {
+        cleanFinish = nil   // an uncollected earlier take is left in the temp directory
+        return worker.beginCleanTake()
+    }
+
+    /// Stops and returns the movie (nil if nothing was recording or it failed). Safe to call when not recording.
+    public func stopCleanRecording() async -> URL? {
+        if let finish = cleanFinish {
+            cleanFinish = nil
+            return await finish.value
+        }
+        return await worker.endCleanTake()
     }
 
     /// The app sets this to return the current song time. Called on the capture queue at the moment a frame was
@@ -300,6 +324,8 @@ final class CaptureWorker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if CaptureWorker.logTick % 90 == 1 { print("POSEY buffer \(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)) angle=\(connection.videoRotationAngle) mirrored=\(connection.isVideoMirrored)") }
         let h = Double(CVPixelBufferGetHeight(pixelBuffer))
         guard w > 0, h > 0 else { return }
+        lastWidth = Int(w); lastHeight = Int(h)
+        appendClean(sampleBuffer, width: Int(w), height: Int(h))
 
         // The buffer is already upright and mirrored (connection rotation + mirroring), so orientation is .up.
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
@@ -316,6 +342,88 @@ final class CaptureWorker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             }
         }
         deliver?(PoseFrame(time: time, joints: joints))
+    }
+
+    // MARK: Clean recording (AVAssetWriter fed from this delegate: the buffers are already upright and mirrored)
+
+    private final class CleanTake {
+        let writer: AVAssetWriter
+        let input: AVAssetWriterInput
+        let url: URL
+        let width: Int
+        let height: Int
+        var started = false
+        init(writer: AVAssetWriter, input: AVAssetWriterInput, url: URL, width: Int, height: Int) {
+            self.writer = writer; self.input = input; self.url = url; self.width = width; self.height = height
+        }
+    }
+
+    // Capture queue only.
+    private var take: CleanTake?
+    private var lastWidth = 0
+    private var lastHeight = 0
+
+    var hasCleanTake: Bool { captureQueue.sync { take != nil } }
+
+    func beginCleanTake() -> Bool {
+        captureQueue.sync {
+            guard take == nil, session.isRunning, lastWidth > 0, lastHeight > 0 else { return false }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("posey-clean-\(UUID().uuidString)")
+                .appendingPathExtension("mp4")
+            guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return false }
+            let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: lastWidth,
+                AVVideoHeightKey: lastHeight,
+            ])
+            input.expectsMediaDataInRealTime = true
+            guard writer.canAdd(input) else { return false }
+            writer.add(input)
+            guard writer.startWriting() else {
+                print("POSEY clean take could not start: \(String(describing: writer.error))")
+                return false
+            }
+            take = CleanTake(writer: writer, input: input, url: url, width: lastWidth, height: lastHeight)
+            return true
+        }
+    }
+
+    /// Called on the capture queue for every delivered frame, before Vision, so tracking is never held up by it.
+    private func appendClean(_ sampleBuffer: CMSampleBuffer, width: Int, height: Int) {
+        guard let take, take.writer.status == .writing else { return }
+        guard width == take.width, height == take.height else { return }   // rotation changed mid-take: skip
+        if !take.started {
+            take.writer.startSession(atSourceTime: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+            take.started = true
+        }
+        if take.input.isReadyForMoreMediaData {
+            _ = take.input.append(sampleBuffer)
+        }
+    }
+
+    func endCleanTake() async -> URL? {
+        let finished: CleanTake? = captureQueue.sync {
+            let t = take
+            take = nil
+            return t
+        }
+        guard let t = finished else { return nil }
+        guard t.started, t.writer.status == .writing else {
+            t.writer.cancelWriting()
+            try? FileManager.default.removeItem(at: t.url)
+            return nil
+        }
+        t.input.markAsFinished()
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            t.writer.finishWriting { cont.resume() }
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: t.url.path)[.size] as? NSNumber)?.intValue ?? 0
+        guard t.writer.status == .completed, size > 0 else {
+            print("POSEY clean take failed: status=\(t.writer.status.rawValue) error=\(String(describing: t.writer.error)) size=\(size)")
+            return nil
+        }
+        return t.url
     }
 
     /// The body with the biggest extent of confident points, in pixels.

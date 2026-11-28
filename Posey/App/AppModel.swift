@@ -10,11 +10,19 @@ final class AppModel: ObservableObject {
 
     @Published var stage: Stage = .pick
     @Published var items: [DanceItem] = []
+    /// The trending grid. Bundled example dances; the creator names and play counts are placeholders.
+    @Published var trending: [TrendingDance] = []
     @Published var learnProgress: Double = 0
     @Published var run: DanceRun?
     @Published var summary: ScoreSummary?
     @Published var takeURL: URL?
     @Published var takeReady = false
+    /// Pro removes Posey from shared videos. The purchase is simulated in this demo build.
+    @Published var isPro = UserDefaults.standard.bool(forKey: "posey.isPro") {
+        didSet { UserDefaults.standard.set(isPro, forKey: "posey.isPro") }
+    }
+    /// The clean five-second clip of the last run, once made.
+    @Published var clipURL: URL?
     /// Set when the app was opened from a friend's link: the score to beat.
     @Published var target: Int?
     @Published var errorText: String?
@@ -30,7 +38,7 @@ final class AppModel: ObservableObject {
 
     init() {
         if let url = Bundle.main.url(forResource: "demo-dance", withExtension: "mp4") {
-            items = [DanceItem(id: "sample", title: "Sample dance", url: url, isSample: true)]
+            trending = [TrendingDance(item: DanceItem(id: "sample", title: "Original New York", url: url, isSample: false), creator: "@example", plays: "2.1M plays")]
         }
         Task.detached(priority: .utility) { await DanceLearner.warmUp() }
     }
@@ -91,6 +99,8 @@ final class AppModel: ObservableObject {
         run?.cancel()
         let run = DanceRun(dance: dance, moves: moves, screenAspect: screenAspect)
         run.liveAspect = screenAspect
+        clipURL = nil
+        run.onClip = { [weak self] url in self?.clipURL = url }
         run.onFinished = { [weak self] summary in
             self?.summary = summary
             self?.takeURL = nil
@@ -144,6 +154,8 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func clipPose(_ seconds: Double) -> (PoseFrame, PoseFit)? { run?.clipPose(at: seconds) }
+
     /// The link on the share card: opens Posey on this dance with a score to beat.
     var link: URL {
         URL(string: "posey://d/\(code)?beat=\(summary?.total ?? 0)")!
@@ -154,7 +166,7 @@ final class AppModel: ObservableObject {
         guard url.scheme == "posey" else { return }
         let beat = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "beat" })?.value.flatMap(Int.init)
         target = beat
-        if let sample = items.first { pick(sample) }
+        if let sample = trending.first?.item ?? items.first { pick(sample) }
     }
 
     var bestPose: PoseFrame? { summary?.bestMove.flatMap { dance?.timeline.frame(at: $0.time) } }
