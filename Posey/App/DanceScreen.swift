@@ -28,7 +28,7 @@ struct DanceScreen: View {
                 let t = max(0, run.songTime)
                 let sinceEvent = (t - run.lastEventAt) / run.rate
                 let lit = sinceEvent >= 0 && sinceEvent < PoseyTheme.silhouetteFlash ? run.lastEvent?.rating : nil
-                let weak = sinceEvent >= 0 && sinceEvent < 0.5 ? (run.lastEvent?.weakLimbs ?? []) : []
+                let weak = sinceEvent >= 0 && sinceEvent < 0.5 && run.lastEvent?.rating != .perfect ? (run.lastEvent?.weakLimbs ?? []) : []
                 // Posey leads the music a little so you can follow rather than react.
                 let pose = run.drawTimeline.frame(at: min(t + run.puppetLead * run.rate, run.endTime))
                 ZStack {

@@ -197,7 +197,8 @@ final class DanceRun: ObservableObject {
         score = event.total
         combo = event.combo
         lastEvent = event
-        lastEventAt = event.time
+        // When the rating was SHOWN, not when the move was: the flash and limb glow are timed from this.
+        lastEventAt = songTime
         SoundBoard.shared.play(for: event)
     }
 
