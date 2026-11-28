@@ -1,0 +1,161 @@
+import SwiftUI
+import AVFoundation
+import QuartzCore
+import os
+import PoseyCore
+import PoseyScore
+import PoseyCamera
+
+/// One play of one dance: music, camera, scoring and the take recording.
+@MainActor
+final class DanceRun: ObservableObject {
+    enum Phase: Equatable { case preparing, countdown(Int), dancing, finished }
+
+    let dance: LearnedDance
+    let moves: [Move]
+    let camera = LiveCamera()
+    private let scorer: DanceScorer
+    private let player: AVPlayer
+    private let recorder = TakeRecorder()
+    private let anchor = OSAllocatedUnfairLock<Double?>(initialState: nil)
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var recording = false
+    private var runTask: Task<Void, Never>?
+
+    @Published private(set) var phase: Phase = .preparing
+    @Published private(set) var score = 0
+    @Published private(set) var combo = 0
+    @Published private(set) var lastEvent: ScoreEvent?
+    @Published private(set) var lastEventAt: Double = -10
+    @Published private(set) var fit: PoseFit
+    @Published private(set) var cameraDenied = false
+    private(set) var summary: ScoreSummary?
+    private(set) var takeURL: URL?
+    var onFinished: ((ScoreSummary, URL?) -> Void)?
+
+    /// The dance ends when the dancer leaves the frame, not when the file ends.
+    let endTime: Double
+
+    init(dance: LearnedDance, moves: [Move], screenAspect: Double) {
+        self.dance = dance
+        self.moves = moves
+        self.scorer = DanceScorer(timeline: dance.timeline, moves: moves)
+        self.player = AVPlayer(url: dance.videoURL)
+        let lastBody = dance.timeline.frames.last(where: { $0.seen(.leftShoulder) != nil && $0.seen(.rightShoulder) != nil })?.time
+        self.endTime = min(dance.timeline.duration, (lastBody ?? dance.timeline.duration) + 0.3)
+        self.fit = DanceRun.restingFit(videoAspect: dance.timeline.aspect, screenAspect: screenAspect)
+    }
+
+    /// The video laid over the screen as aspect-fill, used until the person is found.
+    static func restingFit(videoAspect: Double, screenAspect: Double) -> PoseFit {
+        let scaleX = max(1, videoAspect / screenAspect)
+        let scaleY = max(1, screenAspect / videoAspect)
+        return PoseFit(scaleX: scaleX, scaleY: scaleY, offsetX: (1 - scaleX) / 2, offsetY: (1 - scaleY) / 2)
+    }
+
+    /// Song time now. Before the music starts it is negative during the countdown.
+    var songTime: Double {
+        guard let a = anchor.withLock({ $0 }) else { return 0 }
+        return CACurrentMediaTime() - a
+    }
+
+    func start(record: Bool) {
+        runTask = Task { [weak self] in await self?.run(record: record) }
+    }
+
+    private func run(record: Bool) async {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        guard await camera.start() else { cameraDenied = true; return }
+        if record {
+            do { try await recorder.start(); recording = true } catch { recording = false }
+        }
+        let lock = anchor
+        camera.setClock { [lock] in
+            guard let a = lock.withLock({ $0 }) else { return -1 }
+            return CACurrentMediaTime() - a
+        }
+        camera.onPose = { [weak self] pose in self?.took(pose) }
+        _ = await player.preroll(atRate: 1)
+        for n in stride(from: 3, through: 1, by: -1) {
+            phase = .countdown(n)
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if Task.isCancelled { return }
+        }
+        phase = .dancing
+        anchor.withLock { $0 = CACurrentMediaTime() }
+        player.play()
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                guard let self, self.phase == .dancing else { return }
+                let t = time.seconds
+                if self.player.timeControlStatus == .playing, t > 0.05 {
+                    self.anchor.withLock { $0 = CACurrentMediaTime() - t }
+                }
+                if t >= self.endTime { self.finish() }
+            }
+        }
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: player.currentItem, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finish() }
+        }
+    }
+
+    private func took(_ pose: PoseFrame) {
+        guard phase == .dancing || phase != .finished else { return }
+        let reference = dance.timeline.frame(at: max(0, pose.time))
+        if let next = PoseFitter.fit(reference: reference, live: pose, previous: fit, referenceAspect: dance.timeline.aspect, liveAspect: liveAspect) {
+            fit = next
+        }
+        guard phase == .dancing, pose.time >= 0 else { return }
+        for event in scorer.ingest(pose) { apply(event) }
+    }
+
+    var liveAspect: Double = 9.0 / 19.5
+
+    private func apply(_ event: ScoreEvent) {
+        score = event.total
+        combo = event.combo
+        lastEvent = event
+        lastEventAt = event.time
+    }
+
+    private func finish() {
+        guard phase == .dancing else { return }
+        phase = .finished
+        player.pause()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        let result = scorer.finish()
+        summary = result
+        score = result.total
+        Task { [weak self] in
+            guard let self else { return }
+            // Hold a beat so the last rating is in the recording.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            var url: URL?
+            if self.recording { url = try? await self.recorder.stop() }
+            self.takeURL = url
+            self.camera.stop()
+            self.onFinished?(result, url)
+        }
+    }
+
+    func cancel() {
+        runTask?.cancel()
+        player.pause()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        camera.onPose = nil
+        camera.stop()
+        if recording { Task { _ = try? await recorder.stop() } }
+        phase = .finished
+    }
+
+    /// The next few moves' poses, for the "coming up" strip.
+    func upcoming(after time: Double, count: Int = 3) -> [PoseFrame] {
+        moves.lazy.filter { $0.time > time }.prefix(count).map { self.dance.timeline.frame(at: $0.time) }
+    }
+
+    var progress: Double { endTime > 0 ? min(1, max(0, songTime / endTime)) : 0 }
+}

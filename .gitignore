@@ -5,3 +5,5 @@ DerivedData/
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcuserdata/
 Spike/out/
+.build-*/
+.dd-*/

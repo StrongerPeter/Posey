@@ -130,28 +130,47 @@ public struct ScoreSummary: Codable, Sendable, Equatable {
     }
 }
 
+/// The dancer's cut-out, one small mask per video frame. Each frame is `width * height` bytes, row by row from the
+/// TOP, one byte per pixel: 255 = dancer, 0 = background. A mask covers the WHOLE video frame (stretch it over the
+/// frame's rectangle; it is not the frame's aspect).
+public struct SilhouetteMasks: Sendable {
+    public var width: Int
+    public var height: Int
+    public var frameRate: Double
+    public var frames: [Data]
+    public init(width: Int, height: Int, frameRate: Double, frames: [Data]) {
+        self.width = width; self.height = height; self.frameRate = frameRate; self.frames = frames
+    }
+    public func index(at time: Double) -> Int? {
+        guard !frames.isEmpty else { return nil }
+        return min(frames.count - 1, max(0, Int((time * frameRate).rounded())))
+    }
+}
+
 /// What the Learn lane hands back for one video.
 public struct LearnedDance: Sendable {
     public var videoURL: URL
     public var timeline: PoseTimeline
-    /// A video of the dancer's cut-out mask (white on black), same length as the original, if one was made.
-    public var silhouetteURL: URL?
-    public init(videoURL: URL, timeline: PoseTimeline, silhouetteURL: URL?) {
-        self.videoURL = videoURL; self.timeline = timeline; self.silhouetteURL = silhouetteURL
+    public var silhouette: SilhouetteMasks?
+    public init(videoURL: URL, timeline: PoseTimeline, silhouette: SilhouetteMasks?) {
+        self.videoURL = videoURL; self.timeline = timeline; self.silhouette = silhouette
     }
 }
 
-/// Where to draw the reference silhouette so it sits on the person: multiply reference points by `scale`
-/// about (0,0), then add the offsets. All in the same normalised screen space as PoseFrame.
+/// Where to draw the reference (its poses and its silhouette mask) so it sits on the live person.
+/// A reference point (x, y) lands at (x * scaleX + offsetX, y * scaleY + offsetY), all normalised to the SCREEN.
+/// The two scales differ because the video (e.g. 9:16) and the screen (e.g. 9:19.5) have different shapes:
+/// for an undistorted figure, scaleY / scaleX = screenAspect / videoAspect (aspect = width / height).
 public struct PoseFit: Sendable, Equatable {
-    public var scale: Double
+    public var scaleX: Double
+    public var scaleY: Double
     public var offsetX: Double
     public var offsetY: Double
-    public init(scale: Double, offsetX: Double, offsetY: Double) {
-        self.scale = scale; self.offsetX = offsetX; self.offsetY = offsetY
+    public init(scaleX: Double, scaleY: Double, offsetX: Double, offsetY: Double) {
+        self.scaleX = scaleX; self.scaleY = scaleY; self.offsetX = offsetX; self.offsetY = offsetY
     }
-    public static let identity = PoseFit(scale: 1, offsetX: 0, offsetY: 0)
+    public static let identity = PoseFit(scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0)
     public func apply(_ p: JointPoint) -> JointPoint {
-        JointPoint(x: p.x * scale + offsetX, y: p.y * scale + offsetY, confidence: p.confidence)
+        JointPoint(x: p.x * scaleX + offsetX, y: p.y * scaleY + offsetY, confidence: p.confidence)
     }
 }
