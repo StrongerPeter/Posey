@@ -63,9 +63,11 @@ public enum EndCue: Sendable, Hashable { case roll, slam, podiumStep, podiumTop,
 
 /// What the app shows after a dance: three story pages with a segmented bar at the top.
 /// 1. Your score: the roll, the slam with shards, the counts as stickers. 2. Friends on a podium, 3rd, 2nd, then 1st
-/// after a pause. 3. The share card with a QR code for `link` (stays). Pages advance by themselves; tap the right half
-/// to finish a page's animation and then skip, the left half to go back and replay. Until `takeReady` is true nothing
-/// but the pages and the segments is on screen (the screen is being recorded); then the card makes room for actions.
+/// after a pause. 3. Your own clip in a tall window with Posey dancing over you, "Beat 8,420" and a QR code for `link`
+/// (stays). Pages advance by themselves; tap the right half to finish a page's animation and then skip, the left half
+/// to go back and replay. Until `takeReady` is true nothing but the pages and the segments is on screen (the screen is
+/// being recorded); then the window makes room for the "Posey overlay" switch and one button. Switching the overlay
+/// off is Pro: it opens the paywall, and once Pro, Posey breaks off the dancer.
 public struct EndSequence: View {
     public var summary: ScoreSummary
     public var bestPose: PoseFrame?
@@ -74,9 +76,22 @@ public struct EndSequence: View {
     public var code: String
     public var link: URL
     public var takeReady: Bool
+    /// The player's best seconds, camera only (no puppet), with the song. Nil until it is ready.
+    public var clipURL: URL?
+    /// For a time into the clip: the pose and fit that were on screen then, normalised to the screen.
+    public var clipPose: (Double) -> (PoseFrame, PoseFit)?
+    /// Width over height of the screen during the dance; the video window takes this shape.
+    public var screenAspect: Double
+    public var isPro: Bool
+    /// True while the app's share sheet is up: the clip pauses.
+    public var sharing: Bool
     public var onCue: (EndCue) -> Void
-    public var onShare: (UIImage?) -> Void
-    public var onBoard: () -> Void
+    /// The paywall's purchase went through: the app sets Pro.
+    public var onPurchase: () -> Void
+    /// Hidden: a long press on the wordmark, to demo the paywall again.
+    public var onResetPro: () -> Void
+    /// True to share the clean clip (Pro, overlay off); false for the take with Posey on it.
+    public var onShare: (Bool) -> Void
     public var onPractise: (() -> Void)?
     public var onAgain: () -> Void
     public var onPickAnother: () -> Void
@@ -90,18 +105,28 @@ public struct EndSequence: View {
     @State private var wipeStart: Date?
     @State private var cardDone = false
     @State private var actionsIn = false
-    @State private var copied = false
+    @StateObject private var clip = LoopingClip()
+    @State private var overlayOn = true
+    @State private var overlaySwitched: Date?
+    @State private var paywallUp = false
+    @State private var removeAfterPurchase = false
     @State private var qr: UIImage?
 
     public init(summary: ScoreSummary, bestPose: PoseFrame?, board: [BoardRow], youImage: UIImage? = nil,
                 code: String, link: URL, takeReady: Bool,
+                clipURL: URL? = nil, clipPose: @escaping (Double) -> (PoseFrame, PoseFit)? = { _ in nil },
+                screenAspect: Double = 9.0 / 19.5, isPro: Bool = false, sharing: Bool = false,
                 onCue: @escaping (EndCue) -> Void = { _ in },
-                onShare: @escaping (UIImage?) -> Void,
-                onBoard: @escaping () -> Void, onPractise: (() -> Void)? = nil,
+                onPurchase: @escaping () -> Void = {}, onResetPro: @escaping () -> Void = {},
+                onShare: @escaping (Bool) -> Void,
+                onPractise: (() -> Void)? = nil,
                 onAgain: @escaping () -> Void, onPickAnother: @escaping () -> Void) {
         self.summary = summary; self.bestPose = bestPose; self.board = board; self.youImage = youImage
-        self.code = code; self.link = link; self.takeReady = takeReady; self.onCue = onCue; self.onShare = onShare
-        self.onBoard = onBoard; self.onPractise = onPractise; self.onAgain = onAgain; self.onPickAnother = onPickAnother
+        self.code = code; self.link = link; self.takeReady = takeReady
+        self.clipURL = clipURL; self.clipPose = clipPose; self.screenAspect = screenAspect
+        self.isPro = isPro; self.sharing = sharing
+        self.onCue = onCue; self.onPurchase = onPurchase; self.onResetPro = onResetPro; self.onShare = onShare
+        self.onPractise = onPractise; self.onAgain = onAgain; self.onPickAnother = onPickAnother
     }
 
     private var podium: PodiumModel { PodiumModel(board: board, total: summary.total) }
@@ -113,7 +138,7 @@ public struct EndSequence: View {
         switch page {
         case 0: ScorePage.duration
         case 1: podium.duration
-        default: ShareCard.duration
+        default: ShareWindow.duration
         }
     }
 
@@ -136,12 +161,37 @@ public struct EndSequence: View {
                         .transition(reduceMotion ? .opacity : .identity)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                tapZones
+                // Once the card has landed its own controls take the touches.
+                tapZones.allowsHitTesting(!(page == 2 && cardDone))
                 if let wipeStart { Wipe(w: now.timeIntervalSince(wipeStart), length: Self.wipeLength) }
             }
         }
         .task(id: "\(page)-\(epoch)-\(completed)") { await drive() }
         .task(id: link) { qr = QRCode.image(for: link) }
+        .task(id: "\(page == 2)-\(clipURL?.absoluteString ?? "")-\(paywallUp)-\(sharing)") {
+            guard page == 2 else { clip.pause(); return }
+            clip.load(clipURL)
+            if paywallUp || sharing { clip.pause() } else { clip.play() }
+        }
+        .onDisappear { clip.pause() }
+        .onChange(of: isPro) { _, pro in
+            guard pro else { setOverlay(true); return }
+            paywallUp = false
+            guard removeAfterPurchase else { return }
+            removeAfterPurchase = false
+            // Wait for the sheet to leave, then Posey breaks off the dancer.
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(0.55))
+                setOverlay(false)
+            }
+        }
+        .sheet(isPresented: $paywallUp) {
+            PaywallScreen(clipURL: clipURL, clipPose: clipPose, placeholder: pose, screenAspect: screenAspect,
+                          onPurchase: onPurchase, onClose: { paywallUp = false })
+                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
+                .presentationBackground(PoseyTheme.ground)
+        }
         .onChange(of: showActions) { _, show in
             guard show else { actionsIn = false; return }
             withAnimation(reduceMotion ? .easeOut(duration: PoseyTheme.standard) : .spring(response: 0.5, dampingFraction: 0.8)) {
@@ -160,7 +210,7 @@ public struct EndSequence: View {
         HStack(spacing: PoseyTheme.unit / 2) {
             ForEach(0..<3, id: \.self) { i in
                 let fill: Double = i < page ? 1 : (i > page ? 0 :
-                    (i == 2 ? min(1, t / (ShareCard.duration + EndTiming.Card.hold)) : min(1, t / (duration(i) + Self.dwell))))
+                    (i == 2 ? min(1, t / (ShareWindow.duration + EndTiming.Card.hold)) : min(1, t / (duration(i) + Self.dwell))))
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule().fill(PoseyTheme.line)
@@ -193,67 +243,105 @@ public struct EndSequence: View {
 
     private func cardPage(t: Double) -> some View {
         GeometryReader { proxy in
-            let w = min(proxy.size.width, proxy.size.height * 9 / 16)
-            let h = w * 16 / 9
-            let actionsHeight = PoseyTheme.buttonHeight + 44 * (onPractise == nil ? 2 : 3) + PoseyTheme.unit * 5
-            let ready = min(1, (proxy.size.height - actionsHeight) / h)
+            let aspect = min(0.75, max(0.3, screenAspect))
+            let h = min(proxy.size.height, proxy.size.width / aspect)
+            let w = h * aspect
+            let below = PoseyTheme.buttonHeight + Self.overlayRowHeight + PoseyTheme.unit * 3.5
+            let ready = actionsIn ? min(1, (proxy.size.height - below) / h) : 1
+            let enter = Ease.back(min(1, max(0, (t - EndTiming.Card.figure.start) / EndTiming.Card.figure.length)))
             ZStack(alignment: .top) {
-                ShareCard(score: summary.total, pose: pose, code: code, qr: qr, t: t)
+                ShareWindow(clip: clip, clipPose: clipPose, score: summary.total, pose: pose, code: code, qr: qr,
+                            overlayOn: overlayOn, switchedAt: overlaySwitched, t: t,
+                            onWordmarkHold: { removeAfterPurchase = false; onResetPro() })
                     .frame(width: w, height: h)
-                    .clipShape(RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous))
-                    .scaleEffect(actionsIn ? ready : 1, anchor: .top)
-                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: PoseyTheme.radius * 1.4, style: .continuous))
+                    .scaleEffect(ready * (0.9 + 0.1 * enter), anchor: .top)
+                    .opacity(min(1, max(0, t / 0.15)))
+                chrome
+                    .frame(width: w * ready, height: h * ready, alignment: .topTrailing)
+                    .opacity(actionsIn ? 1 : 0)
+                    .allowsHitTesting(actionsIn)
                 actions
-                    .frame(height: actionsHeight, alignment: .bottom)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .opacity(actionsIn ? 1 : 0)
                     .offset(y: actionsIn ? 0 : PoseyTheme.unit * 6)
                     .allowsHitTesting(actionsIn)
-                    .zIndex(3)
             }
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    private static let overlayRowHeight: CGFloat = 52
+
+    /// Small round buttons in the window's top corner: practise, go again, close.
+    private var chrome: some View {
+        HStack(spacing: PoseyTheme.unit) {
+            if let onPractise { iconButton("tortoise.fill", label: "Practise the hard part", action: onPractise) }
+            iconButton("arrow.counterclockwise", label: "Go again", action: onAgain)
+            iconButton("xmark", label: "Close", action: onPickAnother)
+        }
+        .padding(PoseyTheme.unit * 1.5)
+    }
+
+    private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(PoseyTheme.ink)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(PoseyTheme.cardOverVideo))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableIcon())
+        .accessibilityLabel(label)
     }
 
     private var actions: some View {
-        VStack(spacing: PoseyTheme.unit) {
-            Button("Share to story") { onShare(renderCard()) }
-                .buttonStyle(PoseyButtonStyle(.primary))
-            HStack(spacing: PoseyTheme.unit) {
-                Button(copied ? "Copied" : "Copy link") {
-                    UIPasteboard.general.string = link.absoluteString
-                    copied = true
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .seconds(1.5))
-                        copied = false
-                    }
+        VStack(spacing: PoseyTheme.unit * 1.5) {
+            HStack(spacing: PoseyTheme.unit * 1.25) {
+                FittedFigure(pose: pose, tint: PoseyTheme.silhouette, opacity: 1)
+                    .frame(width: 26, height: 30)
+                    .opacity(overlayOn ? 1 : 0.35)
+                Text("Posey overlay")
+                    .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
+                    .foregroundStyle(PoseyTheme.ink)
+                if !isPro {
+                    Label("Pro", systemImage: "lock.fill")
+                        .font(PoseyTheme.bodyFont(size: 11, weight: .bold))
+                        .foregroundStyle(PoseyTheme.onAccent)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(PoseyTheme.accent))
+                        .transition(.scale.combined(with: .opacity))
                 }
-                .buttonStyle(PoseyButtonStyle(.quiet))
-                .animation(.easeOut(duration: PoseyTheme.quick), value: copied)
-                Button("See the board", action: onBoard).buttonStyle(PoseyButtonStyle(.quiet))
+                Spacer(minLength: PoseyTheme.unit)
+                Toggle("Posey overlay", isOn: Binding(get: { overlayOn }, set: { setOverlay($0) }))
+                    .labelsHidden()
+                    .tint(PoseyTheme.accent)
             }
-            if let onPractise {
-                Button("Practise the hard part", action: onPractise).buttonStyle(PoseyButtonStyle(.quiet))
-            }
-            HStack(spacing: PoseyTheme.unit) {
-                Button("Go again", action: onAgain).buttonStyle(PoseyButtonStyle(.quiet))
-                Button("Pick another", action: onPickAnother).buttonStyle(PoseyButtonStyle(.quiet))
-            }
+            .padding(.leading, PoseyTheme.unit * 2)
+            .padding(.trailing, PoseyTheme.unit * 1.5)
+            .frame(height: Self.overlayRowHeight)
+            .background(Capsule(style: .continuous).fill(PoseyTheme.card))
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isPro)
+
+            Button("Share to TikTok") { onShare(isPro && !overlayOn) }
+                .buttonStyle(PoseyButtonStyle(.primary))
         }
         .padding(.horizontal, PoseyTheme.margin)
-        .background(alignment: .bottom) {
-            PoseyTheme.ground.frame(height: 400).offset(y: 300).ignoresSafeArea()
-        }
     }
 
-    /// The card at 1080 x 1920, in its final state, without the progress segments.
-    @MainActor private func renderCard() -> UIImage? {
-        let renderer = ImageRenderer(content:
-            ShareCard(score: summary.total, pose: pose, code: code, qr: qr, t: 1000)
-                .frame(width: 1080, height: 1920)
-                .environment(\.colorScheme, .dark))
-        renderer.scale = 1
-        renderer.proposedSize = ProposedViewSize(width: 1080, height: 1920)
-        return renderer.uiImage
+    /// Free players keep Posey on their video; switching it off is Pro.
+    private func setOverlay(_ on: Bool) {
+        if !on && !isPro {
+            removeAfterPurchase = true
+            paywallUp = true
+            return
+        }
+        guard on != overlayOn else { return }
+        overlaySwitched = Date()
+        overlayOn = on
+        UIImpactFeedbackGenerator(style: on ? .medium : .rigid).impactOccurred()
     }
 
     // MARK: Driving
@@ -803,104 +891,119 @@ struct YouAvatar: View {
     }
 }
 
-// MARK: - Page 3: the share card
+// MARK: - Page 3: the share window
 
-/// The 9:16 story card. Sized from its frame (sizes written for 1080 x 1920 are scaled to it).
-/// Elements land in sequence over `duration`; at a large `t` it is the finished card.
-struct ShareCard: View {
+private struct PressableIcon: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.88 : 1)
+            .animation(.easeOut(duration: PoseyTheme.quick), value: configuration.isPressed)
+    }
+}
+
+/// The story window: the player's clip with Posey over them, "Beat 8,420" across the lower third, the wordmark
+/// bottom left and the QR code with the dance code as one sticker bottom right. Sizes are written for a window
+/// 390 points wide and scale with it. Elements land in sequence over `duration`; at a large `t` it is finished.
+struct ShareWindow: View {
     static let duration = EndTiming.Card.duration
 
+    @ObservedObject var clip: LoopingClip
+    var clipPose: (Double) -> (PoseFrame, PoseFit)?
     var score: Int
     var pose: PoseFrame
     var code: String
     var qr: UIImage?
+    var overlayOn: Bool
+    var switchedAt: Date?
     var t: Double
+    var onWordmarkHold: () -> Void = {}
 
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
-            let s = w / 1080
-            let ui = w / 440
+            let ui = w / 390
             let c = EndTiming.Card.self
-            let fig = Ease.back(clamp((t - c.figure.start) / c.figure.length))
+            let scrim = clamp((t - c.band.start) / c.band.length)
             let beat = clamp((t - c.beat.start) / c.beat.length)
             let beatScale = beat <= 0 ? 0 : 1 + 0.9 * pow(1 - beat, 2) + 0.06 * sin(beat * .pi)
             let brand = Ease.out(clamp((t - c.wordmark.start) / c.wordmark.length))
             let tile = Ease.back(clamp((t - c.qr.start) / c.qr.length))
             let line = clamp((t - c.code.start) / c.code.length)
-            ZStack(alignment: .topLeading) {
-                PoseyTheme.ground
+            ZStack(alignment: .bottom) {
+                DancerWindow(clip: clip, clipPose: clipPose, placeholder: pose, overlayOn: overlayOn, switchedAt: switchedAt)
 
-                FittedFigure(pose: pose, tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteFlashOpacity, framing: .steady)
-                    .frame(width: w * 0.95, height: h * 0.62)
-                    .scaleEffect(0.6 + 0.4 * fig)
-                    .opacity(clamp(t / 0.15))
-                    .position(x: w / 2, y: h * 0.36)
+                // Ground rising from the bottom so the words read on any room.
+                LinearGradient(colors: [PoseyTheme.ground.opacity(0), PoseyTheme.ground.opacity(0.86)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: h * 0.44)
+                    .opacity(scrim)
+                    .allowsHitTesting(false)
 
-                Ticker(text: "PLAY ME · POSEY · BEAT IT · ", t: t, speed: -80 * ui,
-                       font: PoseyTheme.displayFont(size: 46 * ui), colour: PoseyTheme.onAccent)
-                    .padding(.vertical, 14 * ui)
-                    .frame(width: w + 400 * ui)
-                    .background(PoseyTheme.silhouette)
-                    .rotationEffect(.degrees(-PoseyTheme.ratingTilt * 0.6))
-                    .position(x: w / 2, y: h * 0.6)
-                    .opacity(clamp((t - c.band.start) / c.band.length))
-
-                HardShadowText(text: "Beat \(score.grouped)",
-                               font: PoseyTheme.displayFont(size: PoseyTheme.endCardBeatSize * s * 1.1),
-                               colour: PoseyTheme.ink, shadowY: max(PoseyTheme.ratingShadowY, 8 * s))
-                    .frame(width: w - PoseyTheme.endCardMargin * s)
-                    .scaleEffect(max(0.001, beatScale))
-                    .opacity(beat > 0 ? 1 : 0)
-                    .position(x: w / 2, y: h * 0.52)
-
-                VStack {
-                    Spacer()
+                VStack(alignment: .leading, spacing: 20 * ui) {
+                    HardShadowText(text: "Beat \(score.grouped)", font: PoseyTheme.displayFont(size: 54 * ui),
+                                   colour: PoseyTheme.ink, shadowY: max(PoseyTheme.ratingShadowY, 5 * ui))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .scaleEffect(max(0.001, beatScale), anchor: .leading)
+                        .opacity(beat > 0 ? 1 : 0)
                     HStack(alignment: .bottom) {
-                        PoseyWordmark(size: PoseyTheme.endCardCodeSize * s * 1.3)
-                            .offset(x: (1 - brand) * -w * 0.6)
-                        Spacer(minLength: 0)
-                        VStack(alignment: .trailing, spacing: 10 * s) {
-                            qrTile(width: w * 0.3, s: s)
-                                .scaleEffect(max(0.001, tile), anchor: .bottomTrailing)
-                            Text(code.uppercased())
-                                .font(PoseyTheme.displayFont(size: PoseyTheme.endCardCodeSize * s))
-                                .foregroundStyle(PoseyTheme.ink)
-                                .tracking(6 * s)
-                                .opacity(line)
+                        VStack(alignment: .leading, spacing: 6 * ui) {
+                            PoseyWordmark(size: 36 * ui)
+                                .contentShape(Rectangle())
+                                .onLongPressGesture(minimumDuration: 1.2, perform: onWordmarkHold)
                             Text("Scan to play")
                                 .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize * ui, weight: .semibold))
-                                .foregroundStyle(PoseyTheme.inkMuted)
+                                .foregroundStyle(PoseyTheme.ink)
                                 .opacity(line)
                         }
+                        .shadow(color: PoseyTheme.videoShadow, radius: PoseyTheme.videoShadowRadius, y: PoseyTheme.videoShadowY)
+                        .offset(x: (1 - brand) * -w * 0.7)
+                        Spacer(minLength: 0)
+                        qrSticker(width: 96 * ui, ui: ui, line: line)
+                            .scaleEffect(max(0.001, tile), anchor: .bottomTrailing)
                     }
                 }
-                .padding(PoseyTheme.endCardMargin * s)
+                .padding(.horizontal, 22 * ui)
+                .padding(.bottom, 24 * ui)
             }
             .frame(width: w, height: h)
             .clipped()
         }
     }
 
-    private func qrTile(width: CGFloat, s: CGFloat) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: width * 0.1, style: .continuous).fill(PoseyTheme.ink)
-            if let qr {
-                Image(uiImage: qr).interpolation(.none).resizable().aspectRatio(1, contentMode: .fit)
-                    .padding(width * 0.08)
+    /// The QR code and the dance code on one light tile: the tile's own margin is the code's quiet zone.
+    private func qrSticker(width: CGFloat, ui: CGFloat, line: Double) -> some View {
+        VStack(spacing: 3 * ui) {
+            ZStack {
+                if let qr {
+                    Image(uiImage: qr).interpolation(.none).resizable().aspectRatio(1, contentMode: .fit)
+                }
             }
+            .frame(width: width - 16 * ui, height: width - 16 * ui)
+            Text(code.uppercased())
+                .font(PoseyTheme.displayFont(size: 15 * ui))
+                .tracking(2 * ui)
+                .foregroundStyle(PoseyTheme.ground)
+                .opacity(line)
         }
-        .frame(width: width, height: width)
-        .rotationEffect(.degrees(-PoseyTheme.ratingTilt * 0.4))
+        .padding(.top, 8 * ui)
+        .padding(.bottom, 5 * ui)
+        .frame(width: width)
+        .background {
+            RoundedRectangle(cornerRadius: 14 * ui, style: .continuous).fill(PoseyTheme.ratingShadow).offset(y: 4 * ui)
+            RoundedRectangle(cornerRadius: 14 * ui, style: .continuous).fill(PoseyTheme.ink)
+        }
+        .rotationEffect(.degrees(3))
+        .accessibilityLabel("Dance code \(code)")
     }
 }
 
 enum QRCode {
-    /// Dark modules in `ground`, light in `ink`, high error correction, one pixel per module (scale with `.none`).
+    /// Dark modules in `ground`, light in `ink`, medium error correction (bigger modules, easier to scan from a
+    /// video), one pixel per module (scale with `.none`).
     static func image(for url: URL) -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(url.absoluteString.utf8)
-        filter.correctionLevel = "H"
+        filter.correctionLevel = "M"
         guard let code = filter.outputImage else { return nil }
         let colour = CIFilter.falseColor()
         colour.inputImage = code
@@ -934,7 +1037,7 @@ private struct LoopingPage<Content: View>: View {
         var body: some View {
             EndSequence(summary: PoseySamples.summary, bestPose: PoseySamples.poses[3], board: PoseySamples.board,
                         code: "K7Q2", link: URL(string: "https://posey.app/d/K7Q2")!, takeReady: ready,
-                        onShare: { _ in }, onBoard: {}, onAgain: {}, onPickAnother: {})
+                        onShare: { _ in }, onPractise: {}, onAgain: {}, onPickAnother: {})
                 .task { try? await Task.sleep(for: .seconds(17)); ready = true }
         }
     }
@@ -962,11 +1065,12 @@ private struct LoopingPage<Content: View>: View {
     }
 }
 
-#Preview("Page 3: card") {
+#Preview("Page 3: window") {
     LoopingPage(length: 4.5) { t in
-        ShareCard(score: PoseySamples.summary.total, pose: PoseySamples.poses[3], code: "K7Q2",
-                  qr: QRCode.image(for: URL(string: "https://posey.app/d/K7Q2")!), t: t)
-            .aspectRatio(9.0 / 16.0, contentMode: .fit)
+        ShareWindow(clip: LoopingClip(), clipPose: { _ in nil }, score: PoseySamples.summary.total,
+                    pose: PoseySamples.poses[3], code: "K7Q2",
+                    qr: QRCode.image(for: URL(string: "posey://d/K7Q2?beat=8420")!), overlayOn: true, switchedAt: nil, t: t)
+            .aspectRatio(9.0 / 19.5, contentMode: .fit)
     }
 }
 #endif

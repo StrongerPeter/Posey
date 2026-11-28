@@ -26,7 +26,7 @@ struct PoseyApp: App {
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @State private var sharing = false
-    @State private var shareCard: UIImage?
+    @State private var shareClean = false
 
     var body: some View {
         GeometryReader { geo in
@@ -60,12 +60,15 @@ struct RootView: View {
             if let summary = model.summary {
                 EndSequence(summary: summary, bestPose: model.bestPose, board: model.board,
                             code: model.code, link: model.link, takeReady: model.takeReady,
+                            clipURL: model.clipURL, clipPose: { model.clipPose($0) },
+                            screenAspect: model.screenAspect, isPro: model.isPro, sharing: sharing,
                             onCue: { cue in
                                 SoundBoard.shared.play(cue: cue)
                                 if cue == .cardShown { model.closeTake() }
                             },
-                            onShare: { card in shareCard = card; sharing = true },
-                            onBoard: { model.stage = .board },
+                            onPurchase: { model.isPro = true },
+                            onResetPro: { model.isPro = false },
+                            onShare: { clean in shareClean = clean; sharing = true },
                             onPractise: { model.practise() },
                             onAgain: { model.startDance() },
                             onPickAnother: { model.backToPick() })
@@ -77,7 +80,8 @@ struct RootView: View {
 
     private var shareItems: [Any] {
         var items: [Any] = []
-        if let url = model.takeURL { items.append(url) } else if let shareCard { items.append(shareCard) }
+        // Pro with the overlay off shares the clean clip; everyone else shares the take with Posey on it.
+        if shareClean, let clip = model.clipURL { items.append(clip) } else if let url = model.takeURL { items.append(url) }
         items.append(model.link)
         return items
     }
