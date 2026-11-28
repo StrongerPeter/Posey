@@ -7,7 +7,7 @@ import PoseyCore
 import PoseyDesign
 
 /// Every time in the end sequence, in seconds from the start of its page. Tune the pacing here.
-/// Now: score 4.5 + 0.7, podium 6.0 + 0.7, card 1.8 + 0.7 held (the app records 1.5 more), about 16 s in the video.
+/// Now: score 4.5 + 0.7, podium 5.6 + 0.7, card 1.8 + 0.7 held (the app records 1.5 more), about 15.5 s in the video.
 enum EndTiming {
     /// How long a finished page sits before the cut to the next.
     static let dwell = 0.7
@@ -32,16 +32,16 @@ enum EndTiming {
         static let third = (rise: 0.4, land: 1.1)
         static let second = (rise: 1.7, land: 2.4)
         /// Everything dims and a beam waits over the empty first place.
-        static let pause = (start: 3.0, end: 4.0)
-        static let first = (rise: 4.0, land: 4.7)
+        static let pause = (start: 3.0, end: 3.6)
+        static let first = (rise: 3.6, land: 4.3)
         static let riseLength = (others: 0.5, first: 0.4)
         static let dropLength = (others: 0.3, first: 0.35)
         /// Each block's score counts up after its landing.
         static let countUp = 0.7
-        static let heading = 5.0
+        static let heading = 4.6
         /// Your own row, when you are not in the top three.
-        static let youRow = 5.3
-        static let duration = (onPodium: 6.0, offPodium: 6.4)
+        static let youRow = 4.9
+        static let duration = (onPodium: 5.6, offPodium: 6.0)
     }
 
     /// Page 3: the share card. (start, length) for each piece.
@@ -102,7 +102,8 @@ public struct EndSequence: View {
     @State private var completed = false
     @State private var epoch = 0
     @State private var fired: Set<String> = []
-    @State private var wipeStart: Date?
+    /// The sequence arrives with the wipe already covering the screen, so the dance cuts to pink, not to an empty page.
+    @State private var wipeStart: Date? = Date().addingTimeInterval(-EndTiming.wipe / 2)
     @State private var cardDone = false
     @State private var actionsIn = false
     @StateObject private var clip = LoopingClip()
@@ -163,10 +164,15 @@ public struct EndSequence: View {
                 }
                 // Once the card has landed its own controls take the touches.
                 tapZones.allowsHitTesting(!(page == 2 && cardDone))
-                if let wipeStart { Wipe(w: now.timeIntervalSince(wipeStart), length: Self.wipeLength) }
+                if let wipeStart, !reduceMotion { Wipe(w: now.timeIntervalSince(wipeStart), length: Self.wipeLength) }
             }
         }
         .task(id: "\(page)-\(epoch)-\(completed)") { await drive() }
+        .task {
+            // The second half of the arriving wipe.
+            try? await Task.sleep(for: .seconds(Self.wipeLength / 2))
+            wipeStart = nil
+        }
         .task(id: link) { qr = QRCode.image(for: link) }
         .task(id: "\(page == 2)-\(clipURL?.absoluteString ?? "")-\(paywallUp)-\(sharing)") {
             guard page == 2 else { clip.pause(); return }
@@ -225,7 +231,8 @@ public struct EndSequence: View {
 
     @ViewBuilder private func pageView(t: Double) -> some View {
         switch page {
-        case 0: ScorePage(summary: summary, pose: pose, t: t)
+        // A fixed open pose: the best move drawn solid can be a lump (folded arms).
+        case 0: ScorePage(summary: summary, pose: PoseySamples.poses[3], t: t)
         case 1: PodiumPage(model: podium, youImage: youImage, t: t)
         default: cardPage(t: t)
         }
@@ -485,12 +492,12 @@ struct ScorePage: View {
             let w = proxy.size.width, h = proxy.size.height
             let tau = t - Self.slam
             ZStack(alignment: .topLeading) {
-                // Faint ticker behind the number.
-                Ticker(text: "PERFECT · GOOD · PERFECT · COMBO · ", t: t, speed: 60,
+                // Faint ticker in the band between the stickers and the figure, clear of the digits.
+                Ticker(text: "PERFECT · GOOD · PERFECT · STREAK · ", t: t, speed: 60,
                        font: PoseyTheme.displayFont(size: 64), colour: PoseyTheme.line)
                     .frame(width: w + 300)
                     .rotationEffect(.degrees(PoseyTheme.ratingTilt))
-                    .position(x: w / 2, y: h * 0.2)
+                    .position(x: w / 2, y: h * 0.5)
 
                 // Posey rises in from the bottom right, bleeding off the edge.
                 let rise = Ease.back(clamp((t - EndTiming.Score.figureRise.start) / EndTiming.Score.figureRise.length))
@@ -501,7 +508,7 @@ struct ScorePage: View {
 
                 // The pink band slams in with the number.
                 let band = tau < 0 ? 0 : 1 - exp(-tau * 14) * cos(tau * 18)
-                Ticker(text: "COMBO ×\(summary.longestCombo) · YOUR SCORE \(summary.total.grouped) · ", t: t, speed: -90,
+                Ticker(text: "STREAK \(summary.longestCombo) · YOUR SCORE \(summary.total.grouped) · ", t: t, speed: -90,
                        font: PoseyTheme.displayFont(size: 34), colour: PoseyTheme.onAccent)
                     .padding(.vertical, PoseyTheme.unit * 1.5)
                     .frame(width: w + 300)
@@ -533,7 +540,7 @@ struct ScorePage: View {
             ("\(summary.perfect.grouped) Perfect", PoseyTheme.perfect, PoseyTheme.onAccent, -7),
             ("\(summary.good.grouped) Good", PoseyTheme.good, PoseyTheme.onAccent, 5),
             ("\(summary.miss.grouped) Miss", PoseyTheme.miss, PoseyTheme.onAccent, -3),
-            ("×\(summary.longestCombo) combo", PoseyTheme.silhouette, PoseyTheme.onAccent, 7),
+            ("\(summary.longestCombo) streak", PoseyTheme.silhouette, PoseyTheme.onAccent, 7),
         ]
         return VStack(alignment: .leading, spacing: PoseyTheme.unit * 1.5) {
             ForEach(0..<2, id: \.self) { r in
@@ -716,9 +723,14 @@ struct PodiumPage: View {
                     .position(x: w / 2, y: h * 0.24)
 
                 // A beam over the empty first place during the pause.
-                LinearGradient(colors: [PoseyTheme.silhouette.opacity(0.35), PoseyTheme.silhouette.opacity(0)],
+                LinearGradient(colors: [PoseyTheme.silhouette.opacity(0.4), PoseyTheme.silhouette.opacity(0)],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(width: blockW * 1.3, height: h)
+                    .frame(width: blockW * 1.9, height: h)
+                    // Soft sides, so it reads as light and not as a panel.
+                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5),
+                                                 .init(color: .clear, location: 1)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .blur(radius: 14)
                     .position(x: w / 2, y: h / 2)
                     .opacity(dim)
 
@@ -729,7 +741,7 @@ struct PodiumPage: View {
                 ForEach(model.places, id: \.row.id) { place in
                     let col: CGFloat = place.place == 2 ? 0 : (place.place == 1 ? 1 : 2)
                     let x = PoseyTheme.margin + blockW / 2 + col * (blockW + gap)
-                    let height = max(PoseyTheme.boardRowHeight * 2.3, h * (place.place == 1 ? 0.33 : (place.place == 2 ? 0.25 : 0.19)))
+                    let height = max(PoseyTheme.boardRowHeight * 2.3, h * (place.place == 1 ? 0.56 : (place.place == 2 ? 0.42 : 0.30)))
                     PodiumBlock(place: place, accent: place.place == model.accentPlace, youImage: youImage,
                                 width: blockW, height: height, t: t, isTopYou: place.place == 1 && place.row.isYou)
                         .position(x: x, y: h - height / 2)
@@ -815,7 +827,7 @@ struct PodiumBlock: View {
         let fg = accent ? PoseyTheme.onAccent : PoseyTheme.ink
 
         return ZStack(alignment: .top) {
-            // The block, rising from below; the place number bleeds off its bottom.
+            // The block, rising from below and running off the bottom of the screen; the place number sits whole inside it.
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
                     .fill(accent ? PoseyTheme.accent : PoseyTheme.card)
@@ -839,8 +851,9 @@ struct PodiumBlock: View {
                     .foregroundStyle(fg.opacity(accent ? 0.9 : 0.16))
                     .lineLimit(1)
                     .fixedSize()
+                    .frame(height: width * 0.8)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .offset(y: width * 0.2)
+                    .padding(.bottom, bleed + PoseyTheme.unit * 1.5)
             }
             .frame(width: width, height: height + bleed)
             .clipShape(RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous))
