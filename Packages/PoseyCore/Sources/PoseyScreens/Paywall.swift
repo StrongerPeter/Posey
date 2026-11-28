@@ -165,7 +165,7 @@ public enum PaywallPrices {
     public static let trialDays = 3
     /// Terms of Use: Apple's standard licence agreement. Privacy: a placeholder until Posey has its own page.
     public static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    public static let privacy = URL(string: "https://posey.app/privacy")!
+    public static let privacy = URL(string: "https://example.com/privacy")!
 }
 
 /// Posey Pro: take Posey off your videos. The hero is the dance video with Posey dancing on the dancer and a wipe line
