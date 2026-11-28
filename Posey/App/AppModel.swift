@@ -184,9 +184,9 @@ final class AppModel: ObservableObject {
 
     /// Example friends for the demo board. A real run scores about 4,000 to 4,500, so these put the player second with first in reach.
     let friends: [BoardRow] = [
-        BoardRow(id: "f1", name: "Maya", score: 5_100, isYou: false, imageName: "friend-1.jpg"),
-        BoardRow(id: "f2", name: "Sadie", score: 2_900, isYou: false, imageName: "friend-2.jpg"),
-        BoardRow(id: "f3", name: "Lena", score: 1_800, isYou: false, imageName: "friend-3.jpg"),
+        BoardRow(id: "f1", name: "Maya", score: 4_600, isYou: false, imageName: "friend-1.jpg"),
+        BoardRow(id: "f2", name: "Sadie", score: 2_300, isYou: false, imageName: "friend-2.jpg"),
+        BoardRow(id: "f3", name: "Lena", score: 1_500, isYou: false, imageName: "friend-3.jpg"),
         BoardRow(id: "f4", name: "Ana", score: 700, isYou: false, imageName: "friend-4.jpg"),
     ]
 
