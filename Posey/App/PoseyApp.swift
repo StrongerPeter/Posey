@@ -12,7 +12,12 @@ struct PoseyApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
-                .onOpenURL { model.open($0) }
+                .onOpenURL { url in
+                    #if DEBUG
+                    if url.host == "end" { model.showSampleEnd(); return }
+                    #endif
+                    model.open(url)
+                }
                 .preferredColorScheme(.dark)
         }
     }
@@ -40,6 +45,10 @@ struct RootView: View {
         switch model.stage {
         case .pick:
             PickScreen(items: model.items, onPick: { model.pick($0) }, onAdd: { model.add($0) })
+                #if DEBUG
+                // Debug only: hold a finger on the pick screen for 1.5 s to open the end sequence with sample scores.
+                .simultaneousGesture(LongPressGesture(minimumDuration: 1.5).onEnded { _ in model.showSampleEnd() })
+                #endif
         case .learning:
             LearningScreen(progress: model.learnProgress, pose: nil)
         case .dancing:
@@ -81,3 +90,17 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
+
+#if DEBUG
+extension AppModel {
+    /// Debug only: the end sequence with sample scores, without dancing (`posey://end`, or a 1.5 s hold on the pick screen).
+    func showSampleEnd() {
+        run?.cancel()
+        run = nil
+        summary = PoseySamples.summary
+        takeURL = nil
+        takeReady = false
+        stage = .end
+    }
+}
+#endif

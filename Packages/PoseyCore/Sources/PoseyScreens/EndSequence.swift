@@ -6,6 +6,58 @@ import CoreImage.CIFilterBuiltins
 import PoseyCore
 import PoseyDesign
 
+/// Every time in the end sequence, in seconds from the start of its page. Tune the pacing here.
+/// Now: score 4.5 + 0.7, podium 6.0 + 0.7, card 1.8 + 0.7 held (the app records 1.5 more), about 16 s in the video.
+enum EndTiming {
+    /// How long a finished page sits before the cut to the next.
+    static let dwell = 0.7
+    /// The pink wipe between pages; the page changes at its midpoint.
+    static let wipe = 0.5
+
+    /// Page 1: the score.
+    enum Score {
+        static let figureRise = (start: 0.1, length: 0.7)
+        static let rollStart = 0.5
+        /// The roll is as long as the `roll` sound (1.76 s), so the sound ends on the slam.
+        static let slam = 2.26
+        /// The stickers wait for the slam to settle, then land one by one.
+        static let chipsStart = 2.96
+        static let chipGap = 0.28
+        static let chipLength = 0.34
+        static let duration = 4.5
+    }
+
+    /// Page 2: the podium. `rise` is when a block starts up, `land` when its photo hits it (the `rank` sound).
+    enum Podium {
+        static let third = (rise: 0.4, land: 1.1)
+        static let second = (rise: 1.7, land: 2.4)
+        /// Everything dims and a beam waits over the empty first place.
+        static let pause = (start: 3.0, end: 4.0)
+        static let first = (rise: 4.0, land: 4.7)
+        static let riseLength = (others: 0.5, first: 0.4)
+        static let dropLength = (others: 0.3, first: 0.35)
+        /// Each block's score counts up after its landing.
+        static let countUp = 0.7
+        static let heading = 5.0
+        /// Your own row, when you are not in the top three.
+        static let youRow = 5.3
+        static let duration = (onPodium: 6.0, offPodium: 6.4)
+    }
+
+    /// Page 3: the share card. (start, length) for each piece.
+    enum Card {
+        static let figure = (start: 0.0, length: 0.6)
+        static let band = (start: 0.15, length: 0.25)
+        static let beat = (start: 0.5, length: 0.3)
+        static let wordmark = (start: 1.0, length: 0.3)
+        static let qr = (start: 1.2, length: 0.35)
+        static let code = (start: 1.45, length: 0.25)
+        static let duration = 1.8
+        /// The finished card is held this long before `cardShown` (which starts the recording's last 1.5 s).
+        static let hold = 0.7
+    }
+}
+
 /// Moments in the end sequence, for sound. Each fires once per sequence.
 public enum EndCue: Sendable, Hashable { case roll, slam, podiumStep, podiumTop, cardShown, settle }
 
@@ -54,8 +106,8 @@ public struct EndSequence: View {
 
     private var podium: PodiumModel { PodiumModel(board: board, total: summary.total) }
     private var pose: PoseFrame { bestPose ?? PoseySamples.poses[3] }
-    private static let dwell = 0.6
-    private static let wipeLength = 0.5
+    private static let dwell = EndTiming.dwell
+    private static let wipeLength = EndTiming.wipe
 
     private func duration(_ page: Int) -> Double {
         switch page {
@@ -108,7 +160,7 @@ public struct EndSequence: View {
         HStack(spacing: PoseyTheme.unit / 2) {
             ForEach(0..<3, id: \.self) { i in
                 let fill: Double = i < page ? 1 : (i > page ? 0 :
-                    (i == 2 ? min(1, t / ShareCard.duration) : min(1, t / (duration(i) + Self.dwell))))
+                    (i == 2 ? min(1, t / (ShareCard.duration + EndTiming.Card.hold)) : min(1, t / (duration(i) + Self.dwell))))
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule().fill(PoseyTheme.line)
@@ -249,6 +301,9 @@ public struct EndSequence: View {
             guard !Task.isCancelled else { return }
         }
         if page == 2 {
+            // Let the finished card be read before the recording starts to close.
+            if !completed && !cardDone { try? await Task.sleep(for: .seconds(EndTiming.Card.hold)) }
+            guard !Task.isCancelled else { return }
             cardDone = true
             fire("card", .cardShown)
             return
@@ -329,9 +384,9 @@ private struct Wipe: View {
 // MARK: - Page 1: score
 
 struct ScorePage: View {
-    static let rollStart = 0.25
-    static let slam = 1.55
-    static let duration = 3.2
+    static let rollStart = EndTiming.Score.rollStart
+    static let slam = EndTiming.Score.slam
+    static let duration = EndTiming.Score.duration
 
     var summary: ScoreSummary
     var pose: PoseFrame
@@ -350,11 +405,11 @@ struct ScorePage: View {
                     .position(x: w / 2, y: h * 0.2)
 
                 // Posey rises in from the bottom right, bleeding off the edge.
-                let rise = Ease.back(clamp((t - 0.1) / 0.6))
+                let rise = Ease.back(clamp((t - EndTiming.Score.figureRise.start) / EndTiming.Score.figureRise.length))
                 FittedFigure(pose: pose, tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity, framing: .bounds)
                     .frame(width: w * 0.8, height: h * 0.55)
                     .position(x: w * 0.68, y: h * 0.74 + (1 - rise) * h * 0.4)
-                    .opacity(clamp((t - 0.1) / 0.2))
+                    .opacity(clamp((t - EndTiming.Score.figureRise.start) / 0.2))
 
                 // The pink band slams in with the number.
                 let band = tau < 0 ? 0 : 1 - exp(-tau * 14) * cos(tau * 18)
@@ -397,7 +452,7 @@ struct ScorePage: View {
                 HStack(spacing: PoseyTheme.unit * 1.5) {
                     ForEach(0..<2, id: \.self) { c in
                         let i = r * 2 + c
-                        let p = clamp((t - (1.85 + Double(i) * 0.2)) / 0.32)
+                        let p = clamp((t - (EndTiming.Score.chipsStart + Double(i) * EndTiming.Score.chipGap)) / EndTiming.Score.chipLength)
                         Sticker(text: items[i].0, fill: items[i].1, ink: items[i].2, tilt: items[i].3)
                             .scaleEffect(max(0.001, Ease.back(p)))
                             .opacity(p > 0 ? 1 : 0)
@@ -540,12 +595,15 @@ struct PodiumModel {
     var youOnPodium: Bool { youRank <= 3 }
     var accentPlace: Int { youOnPodium ? youRank : 1 }
 
-    static func rise(_ place: Int) -> Double { place == 3 ? 0.35 : (place == 2 ? 1.15 : 2.55) }
-    static func land(_ place: Int) -> Double { place == 1 ? 3.15 : rise(place) + 0.55 }
-    static let pause = (start: 1.95, end: 2.55)
-    static let heading = 3.3
-    static let row = 3.55
-    var duration: Double { youOnPodium ? 4.0 : 4.4 }
+    private static func slot(_ place: Int) -> (rise: Double, land: Double) {
+        place == 3 ? EndTiming.Podium.third : (place == 2 ? EndTiming.Podium.second : EndTiming.Podium.first)
+    }
+    static func rise(_ place: Int) -> Double { slot(place).rise }
+    static func land(_ place: Int) -> Double { slot(place).land }
+    static let pause = EndTiming.Podium.pause
+    static let heading = EndTiming.Podium.heading
+    static let row = EndTiming.Podium.youRow
+    var duration: Double { youOnPodium ? EndTiming.Podium.duration.onPodium : EndTiming.Podium.duration.offPodium }
 }
 
 struct PodiumPage: View {
@@ -655,14 +713,16 @@ struct PodiumBlock: View {
     var isTopYou: Bool
 
     var body: some View {
-        let rise = Ease.back(clamp((t - PodiumModel.rise(place.place)) / (place.place == 1 ? 0.3 : 0.4)))
+        let first = place.place == 1
+        let rise = Ease.back(clamp((t - PodiumModel.rise(place.place))
+                                   / (first ? EndTiming.Podium.riseLength.first : EndTiming.Podium.riseLength.others)))
         let land = PodiumModel.land(place.place)
-        let dropStart = land - (place.place == 1 ? 0.3 : 0.25)
+        let dropStart = land - (first ? EndTiming.Podium.dropLength.first : EndTiming.Podium.dropLength.others)
         let drop = clamp((t - dropStart) / (land - dropStart))
         let tau = t - land
         let squash = tau >= 0 ? 0.22 * exp(-tau * 8) * cos(tau * 26) : 0
         let avatar = width * 0.64
-        let count = Int((Double(place.row.score) * Ease.out(clamp(tau / 0.6))).rounded())
+        let count = Int((Double(place.row.score) * Ease.out(clamp(tau / EndTiming.Podium.countUp))).rounded())
         let bleed: CGFloat = 80
         let fg = accent ? PoseyTheme.onAccent : PoseyTheme.ink
 
@@ -748,7 +808,7 @@ struct YouAvatar: View {
 /// The 9:16 story card. Sized from its frame (sizes written for 1080 x 1920 are scaled to it).
 /// Elements land in sequence over `duration`; at a large `t` it is the finished card.
 struct ShareCard: View {
-    static let duration = 1.2
+    static let duration = EndTiming.Card.duration
 
     var score: Int
     var pose: PoseFrame
@@ -761,12 +821,13 @@ struct ShareCard: View {
             let w = proxy.size.width, h = proxy.size.height
             let s = w / 1080
             let ui = w / 440
-            let fig = Ease.back(clamp(t / 0.45))
-            let beat = clamp((t - 0.35) / 0.25)
+            let c = EndTiming.Card.self
+            let fig = Ease.back(clamp((t - c.figure.start) / c.figure.length))
+            let beat = clamp((t - c.beat.start) / c.beat.length)
             let beatScale = beat <= 0 ? 0 : 1 + 0.9 * pow(1 - beat, 2) + 0.06 * sin(beat * .pi)
-            let brand = Ease.out(clamp((t - 0.7) / 0.25))
-            let tile = Ease.back(clamp((t - 0.85) / 0.3))
-            let line = clamp((t - 1.0) / 0.2)
+            let brand = Ease.out(clamp((t - c.wordmark.start) / c.wordmark.length))
+            let tile = Ease.back(clamp((t - c.qr.start) / c.qr.length))
+            let line = clamp((t - c.code.start) / c.code.length)
             ZStack(alignment: .topLeading) {
                 PoseyTheme.ground
 
@@ -783,7 +844,7 @@ struct ShareCard: View {
                     .background(PoseyTheme.silhouette)
                     .rotationEffect(.degrees(-PoseyTheme.ratingTilt * 0.6))
                     .position(x: w / 2, y: h * 0.6)
-                    .opacity(clamp((t - 0.1) / 0.2))
+                    .opacity(clamp((t - c.band.start) / c.band.length))
 
                 HardShadowText(text: "Beat \(score.grouped)",
                                font: PoseyTheme.displayFont(size: PoseyTheme.endCardBeatSize * s * 1.1),
@@ -874,35 +935,35 @@ private struct LoopingPage<Content: View>: View {
             EndSequence(summary: PoseySamples.summary, bestPose: PoseySamples.poses[3], board: PoseySamples.board,
                         code: "K7Q2", link: URL(string: "https://posey.app/d/K7Q2")!, takeReady: ready,
                         onShare: { _ in }, onBoard: {}, onAgain: {}, onPickAnother: {})
-                .task { try? await Task.sleep(for: .seconds(11)); ready = true }
+                .task { try? await Task.sleep(for: .seconds(17)); ready = true }
         }
     }
     return Demo()
 }
 
 #Preview("Page 1: score") {
-    LoopingPage(length: 4.5) { t in ScorePage(summary: PoseySamples.summary, pose: PoseySamples.poses[3], t: t) }
+    LoopingPage(length: 6) { t in ScorePage(summary: PoseySamples.summary, pose: PoseySamples.poses[3], t: t) }
 }
 
 #Preview("Page 2: podium, you 2nd") {
-    LoopingPage(length: 5.5) { t in PodiumPage(model: PodiumModel(board: PoseySamples.board, total: PoseySamples.summary.total), youImage: nil, t: t) }
+    LoopingPage(length: 7.5) { t in PodiumPage(model: PodiumModel(board: PoseySamples.board, total: PoseySamples.summary.total), youImage: nil, t: t) }
 }
 
 #Preview("Page 2: podium, you top") {
-    LoopingPage(length: 5.5) { t in
+    LoopingPage(length: 7.5) { t in
         PodiumPage(model: PodiumModel(board: PoseySamples.board.filter { $0.id != "maya" }, total: PoseySamples.summary.total), youImage: nil, t: t)
     }
 }
 
 #Preview("Page 2: you 4th") {
-    LoopingPage(length: 5.5) { t in
+    LoopingPage(length: 7.5) { t in
         PodiumPage(model: PodiumModel(board: PoseySamples.board.map { var r = $0; if r.isYou { r.score = 5_000 }; return r },
                                       total: 5_000), youImage: nil, t: t)
     }
 }
 
 #Preview("Page 3: card") {
-    LoopingPage(length: 3) { t in
+    LoopingPage(length: 4.5) { t in
         ShareCard(score: PoseySamples.summary.total, pose: PoseySamples.poses[3], code: "K7Q2",
                   qr: QRCode.image(for: URL(string: "https://posey.app/d/K7Q2")!), t: t)
             .aspectRatio(9.0 / 16.0, contentMode: .fit)
