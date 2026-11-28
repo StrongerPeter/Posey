@@ -153,7 +153,8 @@ struct DanceScreen: View {
             }
         }()
         var glow: [Limb: Color] = [:]
-        for limb in weak { glow[limb] = PoseyTheme.miss }
+        // Only arms light up: a lit head is a white disc over the person's face.
+        for limb in weak where limb != .head && limb != .shoulders { glow[limb] = PoseyTheme.miss }
         return SilhouetteFigure(pose: pose, fit: run.fit, tint: tint, opacity: opacity, limbGlow: glow)
     }
 }

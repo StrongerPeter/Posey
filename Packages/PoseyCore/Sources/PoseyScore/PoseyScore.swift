@@ -376,7 +376,7 @@ public enum PoseFitter {
     public static let minScale = 0.25
     public static let maxScale = 4.0
     /// Share of the previous fit kept each call (smoothing).
-    public static let keepPrevious = 0.8
+    public static let keepPrevious = 0.6
 
     /// Where to draw the reference so it sits on the live person. Smoothed against `previous`.
     /// A uniform pixel scale from shoulder width in true proportions, anchored on the shoulder midpoint;

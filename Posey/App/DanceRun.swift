@@ -182,7 +182,9 @@ final class DanceRun: ObservableObject {
             }
             if framed { if framedSince == nil { framedSince = CACurrentMediaTime() } } else { framedSince = nil }
         }
-        let reference = dance.timeline.frame(at: max(0, pose.time))
+        // Fit the pose Posey is DRAWN in (a little ahead of the music) onto the person, so Posey's shoulders always
+        // sit on the person's shoulders and only the limbs lead.
+        let reference = drawTimeline.frame(at: min(max(0, pose.time) + puppetLead * rate, endTime))
         if let next = PoseFitter.fit(reference: reference, live: pose, previous: fit, referenceAspect: dance.timeline.aspect, liveAspect: liveAspect) {
             fit = next
         }
