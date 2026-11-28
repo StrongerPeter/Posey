@@ -226,9 +226,10 @@ final class DanceRun: ObservableObject {
         guard recording else { return nil }
         recording = false
         guard let full = try? await recorder.stop() else { return nil }
-        let short = await shorten(full)
-        takeURL = short
-        return short
+        // Share the whole run: countdown, dance and end sequence. Keep a copy in Photos too.
+        takeURL = full
+        Task.detached { try? await TakeRecorder.saveToPhotos(full) }
+        return full
     }
 
     private func shorten(_ url: URL) async -> URL {
