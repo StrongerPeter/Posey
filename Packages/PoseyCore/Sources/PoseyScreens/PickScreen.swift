@@ -86,6 +86,9 @@ public struct PickScreen: View {
                     .padding(.top, trending.isEmpty ? 0 : PoseyTheme.unit * 5)
                     .modifier(Entrance(shown: appeared, order: 4, rise: PoseyTheme.unit * 3))
             }
+            // Pin the column to the screen's width. Without this a child wider than the screen (the ticker band, the
+            // sideways row) widens the whole column, and the featured card grows to several screens wide.
+            .containerRelativeFrame(.horizontal)
             .padding(.bottom, PoseyTheme.unit * 5)
         }
         .scrollIndicators(.hidden)
