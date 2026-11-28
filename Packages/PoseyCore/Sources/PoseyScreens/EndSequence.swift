@@ -684,7 +684,7 @@ struct PodiumModel {
         } else {
             toBeat = nil
         }
-        names = places.map { $0.row.isYou ? "YOU" : $0.row.name.uppercased() }
+        names = places.map { $0.row.name.uppercased() }
     }
 
     var youOnPodium: Bool { youRank <= 3 }
@@ -775,7 +775,7 @@ struct PodiumPage: View {
         return HStack(spacing: PoseyTheme.unit * 1.5) {
             YouAvatar(image: youImage, size: PoseyTheme.boardRowHeight - PoseyTheme.unit)
             VStack(alignment: .leading, spacing: 2) {
-                Text("You")
+                Text(model.you.name)
                     .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .bold))
                     .foregroundStyle(PoseyTheme.ink)
                 if let beat = model.toBeat {
@@ -832,7 +832,7 @@ struct PodiumBlock: View {
                 RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
                     .fill(accent ? PoseyTheme.accent : PoseyTheme.card)
                 VStack(spacing: 2) {
-                    Text(place.row.isYou ? "You" : place.row.name)
+                    Text(place.row.name)
                         .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .bold))
                         .foregroundStyle(fg)
                         .lineLimit(1)

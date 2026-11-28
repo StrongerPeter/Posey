@@ -261,7 +261,7 @@ struct BoardRowView: View {
                 .frame(minWidth: PoseyTheme.unit * 2.5, alignment: .leading)
                 .contentTransition(.numericText(value: Double(rank)))
             Avatar(name: row.name, imageName: row.imageName, isYou: row.isYou, size: avatarSize)
-            Text(row.isYou ? "You" : row.name)
+            Text(row.name)
                 .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: row.isYou ? .bold : .regular))
                 .foregroundStyle(PoseyTheme.ink)
                 .lineLimit(1)

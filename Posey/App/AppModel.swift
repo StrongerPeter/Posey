@@ -193,6 +193,6 @@ final class AppModel: ObservableObject {
     var board: [BoardRow] {
         var rows = friends
         if let target { rows.append(BoardRow(id: "challenger", name: "Challenger", score: target, isYou: false)) }
-        return rows + [BoardRow(id: "you", name: "You", score: summary?.total ?? 0, isYou: true)]
+        return rows + [BoardRow(id: "you", name: "Peter", score: summary?.total ?? 0, isYou: true, imageName: "you.jpg")]
     }
 }

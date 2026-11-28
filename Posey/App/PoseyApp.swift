@@ -63,7 +63,7 @@ struct RootView: View {
             }
         case .end:
             if let summary = model.summary {
-                EndSequence(summary: summary, bestPose: model.bestPose, board: model.board,
+                EndSequence(summary: summary, bestPose: model.bestPose, board: model.board, youImage: UIImage(named: "you.jpg"),
                             code: model.code, link: model.link, takeReady: model.takeReady,
                             clipURL: model.clipURL, clipPose: { model.clipPose($0) },
                             screenAspect: model.screenAspect, isPro: model.isPro, sharing: sharing,

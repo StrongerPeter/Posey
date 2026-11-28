@@ -22,6 +22,7 @@
 		6F1EC74B02C3D54C98E28C4C /* top.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 5CD8CE4387A66DC38CAE2C74 /* top.m4a */; };
 		7DFAC6DC9C0F7EC56A443F10 /* PoseyDesign in Frameworks */ = {isa = PBXBuildFile; productRef = D5765A24031A5D00AAE50434 /* PoseyDesign */; };
 		85DB25B5D77FDF786022455D /* friend-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 47F16157114D9926F66B3779 /* friend-1.jpg */; };
+		8E3BD694D07F9919670293E4 /* you.jpg in Resources */ = {isa = PBXBuildFile; fileRef = D67F23678E55BBAD6D787527 /* you.jpg */; };
 		954A5315D8F673259311B481 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8149996F1F7CC4C2B5A4F8 /* AppModel.swift */; };
 		965CD9AD10034FBA68B4A276 /* PoseyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA287A7ABFA36893777ED16C /* PoseyApp.swift */; };
 		9B69458549F13EA700943862 /* PoseyCamera in Frameworks */ = {isa = PBXBuildFile; productRef = A2C87FB1CA95EC4CA37F8B86 /* PoseyCamera */; };
@@ -65,6 +66,7 @@
 		BBCED342F66D25FC1E07B2E8 /* good.m4a */ = {isa = PBXFileReference; path = good.m4a; sourceTree = "<group>"; };
 		C54F7095072C9E19159EE8E4 /* perfect.m4a */ = {isa = PBXFileReference; path = perfect.m4a; sourceTree = "<group>"; };
 		C58EA75592C43138D02787C0 /* friend-3.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "friend-3.jpg"; sourceTree = "<group>"; };
+		D67F23678E55BBAD6D787527 /* you.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = you.jpg; sourceTree = "<group>"; };
 		D8420C70962F27D8D713536B /* friend-4.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "friend-4.jpg"; sourceTree = "<group>"; };
 		DD5656BF433BC39CD1610973 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DFE2ED1A83FD69548323CE41 /* DanceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanceScreen.swift; sourceTree = "<group>"; };
@@ -103,6 +105,7 @@
 				2358E6082D2038A03BAC72AA /* friend-2.jpg */,
 				C58EA75592C43138D02787C0 /* friend-3.jpg */,
 				D8420C70962F27D8D713536B /* friend-4.jpg */,
+				D67F23678E55BBAD6D787527 /* you.jpg */,
 			);
 			path = Friends;
 			sourceTree = "<group>";
@@ -268,6 +271,7 @@
 				6F1EC74B02C3D54C98E28C4C /* top.m4a in Resources */,
 				C539CFC7114F865A4EF4EEDA /* trend-polka.mp4 in Resources */,
 				BCAEE7C170DD78FDFEC18AFF /* trend-shirt.mp4 in Resources */,
+				8E3BD694D07F9919670293E4 /* you.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
