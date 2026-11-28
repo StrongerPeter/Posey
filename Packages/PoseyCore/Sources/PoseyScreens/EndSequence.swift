@@ -116,6 +116,8 @@ public struct EndSequence: View {
     @State private var paywallUp = false
     @State private var removeAfterPurchase = false
     @State private var qr: UIImage?
+    /// When the replay behind the score page started to show (it fades up over 0.5 s from here).
+    @State private var replayAt: Date?
 
     public init(summary: ScoreSummary, bestPose: PoseFrame?, board: [BoardRow], youImage: UIImage? = nil,
                 code: String, link: URL, takeReady: Bool,
@@ -163,7 +165,7 @@ public struct EndSequence: View {
                         .padding(.top, PoseyTheme.unit)
                         .padding(.bottom, PoseyTheme.unit * 2)
                         .zIndex(2)
-                    pageView(t: t)
+                    pageView(t: t, now: now)
                         .id(page)
                         .transition(reduceMotion ? .opacity : .identity)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -180,12 +182,31 @@ public struct EndSequence: View {
             wipeStart = nil
         }
         .task(id: link) { qr = QRCode.image(for: link) }
-        .task(id: "\(page == 2)-\(clipURL?.absoluteString ?? "")-\(heroURL?.absoluteString ?? "")-\(paywallUp)-\(sharing)") {
+        .task(id: "\(page)-\(clipURL?.absoluteString ?? "")-\(heroURL?.absoluteString ?? "")-\(paywallUp)-\(sharing)") {
+            if page == 0 {
+                // The replay behind the score: the player's clip once it has been cut.
+                if let clipURL { clip.load(clipURL); clip.play(); return }
+                #if DEBUG
+                // No camera in the simulator: the dance video stands in, arriving a second in like a real clip.
+                if heroURL != nil {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled else { return }
+                    clip.load(heroURL, range: PaywallScreen.heroRange)
+                    clip.play()
+                }
+                #endif
+                return
+            }
             guard page == 2 else { clip.pause(); return }
             if let clipURL { clip.load(clipURL) } else { clip.load(heroURL, range: PaywallScreen.heroRange) }
             if paywallUp || sharing { clip.pause() } else { clip.play() }
         }
         .onDisappear { clip.pause() }
+        .onChange(of: clip.ready) { _, ready in
+            if ready, page == 0, replayAt == nil { replayAt = Date() }
+            if !ready { replayAt = nil }
+        }
+        .onChange(of: page) { _, now in replayAt = (now == 0 && clip.ready) ? Date() : nil }
         #if DEBUG
         // Debug only, for screen recordings: `-poseyEndPaywall` turns "Remove silhouette" on about 2 s after the share
         // card lands, which opens the paywall.
@@ -244,10 +265,19 @@ public struct EndSequence: View {
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private func pageView(t: Double) -> some View {
+    @ViewBuilder private func pageView(t: Double, now: Date) -> some View {
         switch page {
-        // The best move, in the in-game silhouette, waist up.
-        case 0: ScorePage(summary: summary, pose: bestPose ?? PoseySamples.poses[3], t: t)
+        // The replay behind the score once the clip is in; until then the best move in the silhouette, waist up.
+        case 0:
+            let replay = replayAt.map { reduceMotion ? 1 : clamp(now.timeIntervalSince($0) / 0.5) } ?? 0
+            ZStack {
+                if replay > 0 {
+                    ReplayBackdrop(clip: clip, pose: { cardPose(aspect: $0) }, t: t, slam: ScorePage.slam,
+                                   length: ScorePage.duration + Self.dwell)
+                        .opacity(replay)
+                }
+                ScorePage(summary: summary, pose: bestPose ?? PoseySamples.poses[3], t: t, replay: replay)
+            }
         case 1: PodiumPage(model: podium, youImage: youImage, t: t)
         default: cardPage(t: t)
         }
@@ -511,6 +541,57 @@ private struct Wipe: View {
 
 // MARK: - Page 1: score
 
+/// The replay behind the score, set like a poster: the clip full-bleed in the screen's shape (so the poses line up as on
+/// page 3), slowly pushing in, a little desaturated under a soft pink wash, with the ground strong at the top behind the
+/// number and at the foot, clear in the middle where the dancer is. The silhouette dances over the player at its own
+/// pink and flashes mint on the slam.
+struct ReplayBackdrop: View {
+    @ObservedObject var clip: LoopingClip
+    /// For the window's aspect: a time into the clip gives the pose and its fit, normalised to the window.
+    var pose: (Double) -> (Double) -> (PoseFrame, PoseFit)?
+    var t: Double
+    var slam: Double
+    var length: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let live = clip.ready ? pose(Double(size.width / max(1, size.height)))(clip.time) : nil
+            let tau = t - slam
+            let flash = tau >= 0 && tau < 0.4
+            ZStack {
+                PoseyTheme.ground
+                ClipLayer(player: clip.player)
+                    .saturation(0.72)
+                    .overlay {
+                        LinearGradient(colors: [PoseyTheme.silhouette.opacity(0.26), PoseyTheme.ground.opacity(0.3)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .blendMode(BlendMode.softLight)
+                    }
+                if let live {
+                    SilhouetteFigure(pose: live.0, fit: live.1, tint: flash ? PoseyTheme.perfect : PoseyTheme.silhouette,
+                                     opacity: flash ? PoseyTheme.silhouetteFlashOpacity : PoseyTheme.silhouetteOpacity)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .scaleEffect(1 + 0.06 * clamp(t / length))
+            .overlay {
+                LinearGradient(stops: [.init(color: PoseyTheme.ground.opacity(0.94), location: 0),
+                                       .init(color: PoseyTheme.ground.opacity(0.78), location: 0.3),
+                                       .init(color: PoseyTheme.ground.opacity(0), location: 0.5),
+                                       .init(color: PoseyTheme.ground.opacity(0), location: 0.64),
+                                       .init(color: PoseyTheme.ground.opacity(0.88), location: 0.9),
+                                       .init(color: PoseyTheme.ground, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .clipped()
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct ScorePage: View {
     static let rollStart = EndTiming.Score.rollStart
     static let slam = EndTiming.Score.slam
@@ -519,6 +600,8 @@ struct ScorePage: View {
     var summary: ScoreSummary
     var pose: PoseFrame
     var t: Double
+    /// 0 to 1 as the replay fades up behind the page: the Peek figure and the ghost ticker fade out, the band drops.
+    var replay: Double = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -531,6 +614,7 @@ struct ScorePage: View {
                     .frame(width: w + 300)
                     .rotationEffect(.degrees(PoseyTheme.ratingTilt))
                     .position(x: w / 2, y: h * 0.72)
+                    .opacity(1 - replay)
 
                 // The pink band slams in with the number, between the stickers and the figure's head.
                 let band = tau < 0 ? 0 : 1 - exp(-tau * 14) * cos(tau * 18)
@@ -541,7 +625,7 @@ struct ScorePage: View {
                     .background(PoseyTheme.silhouette)
                     .rotationEffect(.degrees(-PoseyTheme.ratingTilt * 0.7))
                     .scaleEffect(x: 1, y: max(0, band))
-                    .position(x: w / 2, y: h * 0.5)
+                    .position(x: w / 2, y: h * (0.5 + 0.32 * Ease.out(replay)))
 
                 // Posey as in the game, holding the best move, rising from the bottom edge with a spring as the score
                 // rolls; the edge crops it at the waist. It flashes mint on the slam, like a Perfect.
@@ -552,7 +636,7 @@ struct ScorePage: View {
                                  opacity: flash ? PoseyTheme.silhouetteFlashOpacity : PoseyTheme.silhouetteOpacity)
                     .frame(width: w, height: h)
                     .offset(y: (1 - rise) * h * 0.5)
-                    .opacity(clamp((t - Self.rollStart + 0.1) / 0.2))
+                    .opacity(clamp((t - Self.rollStart + 0.1) / 0.2) * (1 - replay))
                     .allowsHitTesting(false)
 
                 VStack(alignment: .leading, spacing: PoseyTheme.unit) {

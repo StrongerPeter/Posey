@@ -49,7 +49,7 @@ final class LoopingClip: ObservableObject {
     }
 }
 
-private struct ClipLayer: UIViewRepresentable {
+struct ClipLayer: UIViewRepresentable {
     let player: AVPlayer
 
     final class Surface: UIView {
