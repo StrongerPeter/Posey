@@ -1,0 +1,413 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		33FC15C148DA86D49ED3025A /* PoseyLearn in Frameworks */ = {isa = PBXBuildFile; productRef = A1293EE71A6611E40D7F24D8 /* PoseyLearn */; };
+		38C6ED10AE62260B507CE4C1 /* PoseyScore in Frameworks */ = {isa = PBXBuildFile; productRef = 68B7ED923F25CE2E8586838A /* PoseyScore */; };
+		3C5C9E556C595B31C2C26E22 /* PoseyCore in Frameworks */ = {isa = PBXBuildFile; productRef = B461958B54FBE78931FD6337 /* PoseyCore */; };
+		7DFAC6DC9C0F7EC56A443F10 /* PoseyDesign in Frameworks */ = {isa = PBXBuildFile; productRef = D5765A24031A5D00AAE50434 /* PoseyDesign */; };
+		965CD9AD10034FBA68B4A276 /* PoseyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA287A7ABFA36893777ED16C /* PoseyApp.swift */; };
+		9B69458549F13EA700943862 /* PoseyCamera in Frameworks */ = {isa = PBXBuildFile; productRef = A2C87FB1CA95EC4CA37F8B86 /* PoseyCamera */; };
+		D97829161D6A7D6BA1E84C56 /* PoseyScreens in Frameworks */ = {isa = PBXBuildFile; productRef = 4104EC59D41DB852D1948F54 /* PoseyScreens */; };
+		FFACFC3642C8B91F4C0DCB49 /* demo-dance.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 6E2955EBA4437F33C6F904AC /* demo-dance.mp4 */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		4B5763F0D824A7E1271F3D70 /* Posey.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Posey.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6E2955EBA4437F33C6F904AC /* demo-dance.mp4 */ = {isa = PBXFileReference; path = "demo-dance.mp4"; sourceTree = "<group>"; };
+		854C716B45EED2560E4383A7 /* PoseyCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PoseyCore; path = Packages/PoseyCore; sourceTree = SOURCE_ROOT; };
+		AA287A7ABFA36893777ED16C /* PoseyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseyApp.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1182916301A87D597EEE817F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3C5C9E556C595B31C2C26E22 /* PoseyCore in Frameworks */,
+				33FC15C148DA86D49ED3025A /* PoseyLearn in Frameworks */,
+				38C6ED10AE62260B507CE4C1 /* PoseyScore in Frameworks */,
+				7DFAC6DC9C0F7EC56A443F10 /* PoseyDesign in Frameworks */,
+				9B69458549F13EA700943862 /* PoseyCamera in Frameworks */,
+				D97829161D6A7D6BA1E84C56 /* PoseyScreens in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1003A22BCB871B368308EDDD /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4B5763F0D824A7E1271F3D70 /* Posey.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7103DC71A24C7F98A5D59935 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				AA287A7ABFA36893777ED16C /* PoseyApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		7EE3E5FFE43AECCF75560D00 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				6E2955EBA4437F33C6F904AC /* demo-dance.mp4 */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A498BBB98FC2B679286E0892 = {
+			isa = PBXGroup;
+			children = (
+				A95EF5D2CE1CD20664B424BF /* Packages */,
+				FD44F8FBF7F8B1DABAF82B5B /* Posey */,
+				1003A22BCB871B368308EDDD /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A95EF5D2CE1CD20664B424BF /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				854C716B45EED2560E4383A7 /* PoseyCore */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		FD44F8FBF7F8B1DABAF82B5B /* Posey */ = {
+			isa = PBXGroup;
+			children = (
+				7103DC71A24C7F98A5D59935 /* App */,
+				7EE3E5FFE43AECCF75560D00 /* Resources */,
+			);
+			path = Posey;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		141A4665BAE3F4D982F15445 /* Posey */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5FBBC1868A25A6EB14652953 /* Build configuration list for PBXNativeTarget "Posey" */;
+			buildPhases = (
+				D04CA405B5E425A66A4AFCDD /* Sources */,
+				83462B6321EF7370549A6C89 /* Resources */,
+				1182916301A87D597EEE817F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Posey;
+			packageProductDependencies = (
+				B461958B54FBE78931FD6337 /* PoseyCore */,
+				A1293EE71A6611E40D7F24D8 /* PoseyLearn */,
+				68B7ED923F25CE2E8586838A /* PoseyScore */,
+				D5765A24031A5D00AAE50434 /* PoseyDesign */,
+				A2C87FB1CA95EC4CA37F8B86 /* PoseyCamera */,
+				4104EC59D41DB852D1948F54 /* PoseyScreens */,
+			);
+			productName = Posey;
+			productReference = 4B5763F0D824A7E1271F3D70 /* Posey.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4EE2AFDF3937D77EF60CD7D3 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					141A4665BAE3F4D982F15445 = {
+						DevelopmentTeam = 9M89GGRHJ4;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 1CD96B3A9AE69513E3ED4F9E /* Build configuration list for PBXProject "Posey" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = A498BBB98FC2B679286E0892;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				1E3CFBC25A59C4455979F3F2 /* XCLocalSwiftPackageReference "Packages/PoseyCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 1003A22BCB871B368308EDDD /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				141A4665BAE3F4D982F15445 /* Posey */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		83462B6321EF7370549A6C89 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FFACFC3642C8B91F4C0DCB49 /* demo-dance.mp4 in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D04CA405B5E425A66A4AFCDD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				965CD9AD10034FBA68B4A276 /* PoseyApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		25133BEA85E666B1C246DABF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		CDFBEB1510B6F5A03C6D718E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9M89GGRHJ4;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Posey;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Posey uses the camera to see your moves and score your dance.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Posey records sound with your dance video.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Posey saves your dance video to Photos.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.posey.demo;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		D2BAD0DD7633FE4B2DFFEEDB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		DD8E77CA2990548874978B74 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9M89GGRHJ4;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Posey;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Posey uses the camera to see your moves and score your dance.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Posey records sound with your dance video.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Posey saves your dance video to Photos.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.posey.demo;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1CD96B3A9AE69513E3ED4F9E /* Build configuration list for PBXProject "Posey" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D2BAD0DD7633FE4B2DFFEEDB /* Debug */,
+				25133BEA85E666B1C246DABF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5FBBC1868A25A6EB14652953 /* Build configuration list for PBXNativeTarget "Posey" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD8E77CA2990548874978B74 /* Debug */,
+				CDFBEB1510B6F5A03C6D718E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		1E3CFBC25A59C4455979F3F2 /* XCLocalSwiftPackageReference "Packages/PoseyCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/PoseyCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4104EC59D41DB852D1948F54 /* PoseyScreens */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PoseyScreens;
+		};
+		68B7ED923F25CE2E8586838A /* PoseyScore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PoseyScore;
+		};
+		A1293EE71A6611E40D7F24D8 /* PoseyLearn */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PoseyLearn;
+		};
+		A2C87FB1CA95EC4CA37F8B86 /* PoseyCamera */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PoseyCamera;
+		};
+		B461958B54FBE78931FD6337 /* PoseyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PoseyCore;
+		};
+		D5765A24031A5D00AAE50434 /* PoseyDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PoseyDesign;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 4EE2AFDF3937D77EF60CD7D3 /* Project object */;
+}

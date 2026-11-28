@@ -1,0 +1,44 @@
+name: Posey
+options:
+  bundleIdPrefix: app.posey
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  PoseyCore:
+    path: Packages/PoseyCore
+targets:
+  Posey:
+    type: application
+    platform: iOS
+    sources:
+      - Posey
+    dependencies:
+      - package: PoseyCore
+        product: PoseyCore
+      - package: PoseyCore
+        product: PoseyLearn
+      - package: PoseyCore
+        product: PoseyScore
+      - package: PoseyCore
+        product: PoseyDesign
+      - package: PoseyCore
+        product: PoseyCamera
+      - package: PoseyCore
+        product: PoseyScreens
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.posey.demo
+        DEVELOPMENT_TEAM: 9M89GGRHJ4
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Posey
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSCameraUsageDescription: Posey uses the camera to see your moves and score your dance.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Posey saves your dance video to Photos.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Posey records sound with your dance video.
