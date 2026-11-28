@@ -227,6 +227,8 @@ final class CaptureWorker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     /// Upright portrait and mirrored: the same transform for the data output and the preview layer.
+    nonisolated(unsafe) static var logTick = 0
+
     static func makePortraitMirrored(_ c: AVCaptureConnection) {
         if c.isVideoRotationAngleSupported(90), c.videoRotationAngle != 90 {
             c.videoRotationAngle = 90
@@ -280,6 +282,8 @@ final class CaptureWorker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let w = Double(CVPixelBufferGetWidth(pixelBuffer))
+        CaptureWorker.logTick += 1
+        if CaptureWorker.logTick % 90 == 1 { print("POSEY buffer \(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)) angle=\(connection.videoRotationAngle) mirrored=\(connection.isVideoMirrored)") }
         let h = Double(CVPixelBufferGetHeight(pixelBuffer))
         guard w > 0, h > 0 else { return }
 

@@ -58,5 +58,26 @@ public final class CameraPreviewView: UIView {
             CaptureWorker.makePortraitMirrored(c)
         }
     }
+
+    private var keeper: Timer?
+
+    /// The preview layer's connection can be rebuilt by the session after we set it (which shows the picture on
+    /// its side), so keep re-applying the portrait, mirrored transform while the view is on screen.
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        keeper?.invalidate()
+        guard window != nil else { keeper = nil; return }
+        var ticks = 0
+        keeper = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.configureConnection()
+            ticks += 1
+            if ticks % 10 == 1, let c = self.previewLayer.connection {
+                print("POSEY preview angle=\(c.videoRotationAngle) mirrored=\(c.isVideoMirrored) supports90=\(c.isVideoRotationAngleSupported(90)) bounds=\(self.bounds.size)")
+            } else if ticks % 10 == 1 {
+                print("POSEY preview has no connection yet")
+            }
+        }
+    }
 }
 #endif
