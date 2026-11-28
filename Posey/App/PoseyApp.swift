@@ -46,13 +46,14 @@ struct RootView: View {
             }
         case .results:
             if let summary = model.summary {
-                ResultsScreen(summary: summary, bestPose: model.bestPose, worstPose: model.worstPose,
+                ResultsScreen(summary: summary, bestPose: model.bestPose, worstPose: model.worstPose, board: model.board,
+                              onCue: { SoundBoard.shared.play(cue: $0) },
                               onChallenge: { model.stage = .challenge },
                               onAgain: { model.startDance() },
                               onPickAnother: { model.backToPick() })
             }
         case .challenge:
-            ChallengeScreen(score: model.summary?.total ?? 0, code: model.code, pose: model.bestPose, videoURL: model.takeURL,
+            ChallengeScreen(score: model.summary?.total ?? 0, code: model.code, pose: model.bestPose, videoURL: model.takeURL, friends: model.friends,
                             onShare: { sharing = true },
                             onBoard: { model.stage = .board },
                             onDone: { model.stage = .results })

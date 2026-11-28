@@ -108,9 +108,15 @@ final class AppModel: ObservableObject {
     var bestPose: PoseFrame? { summary?.bestMove.flatMap { dance?.timeline.frame(at: $0.time) } }
     var worstPose: PoseFrame? { summary?.worstMove.flatMap { dance?.timeline.frame(at: $0.time) } }
 
+    /// Example friends for the demo board. Scores sit around a decent run so the climb is worth watching.
+    let friends: [BoardRow] = [
+        BoardRow(id: "f1", name: "Maya", score: 9_300, isYou: false, imageName: "friend-1.jpg"),
+        BoardRow(id: "f2", name: "Sadie", score: 6_100, isYou: false, imageName: "friend-2.jpg"),
+        BoardRow(id: "f3", name: "Lena", score: 3_900, isYou: false, imageName: "friend-3.jpg"),
+        BoardRow(id: "f4", name: "Ana", score: 1_700, isYou: false, imageName: "friend-4.jpg"),
+    ]
+
     var board: [BoardRow] {
-        var rows = PoseySamples.board.filter { !$0.isYou }
-        rows.append(BoardRow(id: "you", name: "You", score: summary?.total ?? 0, isYou: true))
-        return rows.sorted { $0.score > $1.score }
+        friends + [BoardRow(id: "you", name: "You", score: summary?.total ?? 0, isYou: true)]
     }
 }

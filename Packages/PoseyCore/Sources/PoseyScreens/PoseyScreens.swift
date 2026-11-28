@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import SwiftUI
+import UIKit
 import PoseyCore
 import PoseyDesign
 
@@ -22,8 +23,48 @@ public struct BoardRow: Identifiable, Hashable {
     public var name: String
     public var score: Int
     public var isYou: Bool
-    public init(id: String, name: String, score: Int, isYou: Bool) {
-        self.id = id; self.name = name; self.score = score; self.isYou = isYou
+    /// A photo in the app's main bundle (`UIImage(named:)`). Nil or missing: the person's initial.
+    public var imageName: String?
+    public init(id: String, name: String, score: Int, isYou: Bool, imageName: String? = nil) {
+        self.id = id; self.name = name; self.score = score; self.isYou = isYou; self.imageName = imageName
+    }
+}
+
+/// A round photo from the main bundle, or the person's initial on `card`. The "You" row shows "Y".
+struct Avatar: View {
+    var name: String
+    var imageName: String?
+    var isYou: Bool = false
+    var size: CGFloat
+
+    var body: some View {
+        let image = isYou ? nil : AvatarImages.image(imageName)
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                PoseyTheme.card
+                Text(isYou ? "Y" : String(name.prefix(1)).uppercased())
+                    .font(PoseyTheme.bodyFont(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(isYou ? PoseyTheme.silhouette : PoseyTheme.ink)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+}
+
+/// Bundle photos, loaded once.
+@MainActor enum AvatarImages {
+    private static var cache: [String: UIImage] = [:]
+    private static var missing: Set<String> = []
+    static func image(_ name: String?) -> UIImage? {
+        guard let name, !name.isEmpty, !missing.contains(name) else { return nil }
+        if let hit = cache[name] { return hit }
+        guard let image = UIImage(named: name) else { missing.insert(name); return nil }
+        cache[name] = image
+        return image
     }
 }
 

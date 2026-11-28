@@ -83,10 +83,12 @@ final class DanceRun: ObservableObject {
         _ = await player.preroll(atRate: 1)
         for n in stride(from: 3, through: 1, by: -1) {
             phase = .countdown(n)
+            SoundBoard.shared.play(.count)
             try? await Task.sleep(nanoseconds: 800_000_000)
             if Task.isCancelled { return }
         }
         phase = .dancing
+        SoundBoard.shared.play(.go)
         anchor.withLock { $0 = CACurrentMediaTime() }
         player.play()
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] time in
@@ -121,6 +123,7 @@ final class DanceRun: ObservableObject {
         combo = event.combo
         lastEvent = event
         lastEventAt = event.time
+        SoundBoard.shared.play(for: event)
     }
 
     private func finish() {

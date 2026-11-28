@@ -4,144 +4,41 @@ import UIKit
 import PoseyCore
 import PoseyDesign
 
-// MARK: - Results
-
-/// "Your score" and the score; one card with Perfect / Good / Miss / Longest combo; Best move and Needs work figures;
-/// then Challenge a friend, with Go again and Pick another as quiet actions under it.
-public struct ResultsScreen: View {
-    public var summary: ScoreSummary
-    public var bestPose: PoseFrame?
-    public var worstPose: PoseFrame?
-    public var onChallenge: () -> Void
-    public var onAgain: () -> Void
-    public var onPickAnother: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown: Double = 0
-
-    public init(summary: ScoreSummary, bestPose: PoseFrame?, worstPose: PoseFrame?,
-                onChallenge: @escaping () -> Void, onAgain: @escaping () -> Void, onPickAnother: @escaping () -> Void) {
-        self.summary = summary; self.bestPose = bestPose; self.worstPose = worstPose
-        self.onChallenge = onChallenge; self.onAgain = onAgain; self.onPickAnother = onPickAnother
-    }
-
-    public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: PoseyTheme.unit * 3) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Your score")
-                        .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .medium))
-                        .foregroundStyle(PoseyTheme.inkMuted)
-                    CountingNumber(value: shown)
-                        .font(PoseyTheme.displayFont(size: PoseyTheme.resultsScoreSize))
-                        .foregroundStyle(PoseyTheme.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Your score \(summary.total.grouped)")
-                .padding(.top, PoseyTheme.unit * 3)
-
-                VStack(spacing: 0) {
-                    countRow("Perfect", summary.perfect.grouped, PoseyTheme.perfect)
-                    hairline
-                    countRow("Good", summary.good.grouped, PoseyTheme.good)
-                    hairline
-                    countRow("Miss", summary.miss.grouped, PoseyTheme.miss)
-                    hairline
-                    countRow("Longest combo", "×\(summary.longestCombo)", PoseyTheme.ink)
-                }
-                .padding(.horizontal, PoseyTheme.unit * 2)
-                .background(RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous).fill(PoseyTheme.card))
-
-                if bestPose != nil || worstPose != nil {
-                    HStack(alignment: .top, spacing: PoseyTheme.unit * 2) {
-                        if let bestPose { moveFigure(bestPose, "Best move") }
-                        if let worstPose { moveFigure(worstPose, "Needs work") }
-                    }
-                }
-            }
-            .padding(.horizontal, PoseyTheme.margin)
-            .padding(.bottom, PoseyTheme.unit * 3)
-        }
-        .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: PoseyTheme.unit) {
-                Button("Challenge a friend", action: onChallenge)
-                    .buttonStyle(PoseyButtonStyle(.primary))
-                HStack(spacing: PoseyTheme.unit * 3) {
-                    Button("Go again", action: onAgain).buttonStyle(PoseyButtonStyle(.quiet))
-                    Button("Pick another", action: onPickAnother).buttonStyle(PoseyButtonStyle(.quiet))
-                }
-            }
-            .padding(.horizontal, PoseyTheme.margin)
-            .padding(.top, PoseyTheme.unit * 2)
-            .background(PoseyTheme.ground)
-        }
-        .background(PoseyTheme.ground.ignoresSafeArea())
-        .onAppear {
-            if reduceMotion { shown = Double(summary.total) } else {
-                withAnimation(.easeOut(duration: PoseyTheme.standard * 3)) { shown = Double(summary.total) }
-            }
-        }
-        .onChange(of: summary.total) { _, new in shown = Double(new) }
-    }
-
-    private var hairline: some View {
-        Rectangle().fill(PoseyTheme.line).frame(height: 1)
-    }
-
-    private func countRow(_ name: String, _ value: String, _ colour: Color) -> some View {
-        HStack {
-            Text(name)
-                .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
-                .foregroundStyle(colour)
-            Spacer(minLength: PoseyTheme.unit)
-            Text(value)
-                .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(PoseyTheme.ink)
-        }
-        .frame(minHeight: PoseyTheme.boardRowHeight)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func moveFigure(_ pose: PoseFrame, _ label: String) -> some View {
-        VStack(spacing: PoseyTheme.unit) {
-            FittedFigure(pose: pose, tint: PoseyTheme.silhouette, opacity: PoseyTheme.silhouetteOpacity)
-                .frame(maxWidth: .infinity)
-                .frame(height: PoseyTheme.moveFigureHeight)
-                .padding(.vertical, PoseyTheme.unit * 2)
-                .background(RoundedRectangle(cornerRadius: PoseyTheme.radius, style: .continuous).fill(PoseyTheme.card))
-            Text(label)
-                .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .medium))
-                .foregroundStyle(PoseyTheme.inkMuted)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-}
+// ResultsScreen and its score unveil live in ScoreUnveil.swift.
 
 // MARK: - Challenge
 
 /// The challenge card (9:16): the take's last frame frozen and dimmed, "Beat 8,420" across the middle, "posey" bottom
-/// left and the code bottom right. Share and See the board under it; Done top right.
+/// left and the code bottom right. Under it a "Send to" row of friends (tap to pick), then Share (its label names who
+/// is picked) and See the board; Done top right. Picking is view state only: `onShare` is what is called.
 public struct ChallengeScreen: View {
     public var score: Int
     public var code: String
     public var pose: PoseFrame?
     public var videoURL: URL?
+    public var friends: [BoardRow]
     public var onShare: () -> Void
     public var onBoard: () -> Void
     public var onDone: () -> Void
 
     @State private var frame: UIImage?
+    @State private var picked: [String] = []
 
-    public init(score: Int, code: String, pose: PoseFrame?, videoURL: URL?,
+    public init(score: Int, code: String, pose: PoseFrame?, videoURL: URL?, friends: [BoardRow] = [],
                 onShare: @escaping () -> Void, onBoard: @escaping () -> Void, onDone: @escaping () -> Void) {
-        self.score = score; self.code = code; self.pose = pose; self.videoURL = videoURL
+        self.score = score; self.code = code; self.pose = pose; self.videoURL = videoURL; self.friends = friends
         self.onShare = onShare; self.onBoard = onBoard; self.onDone = onDone
+    }
+
+    private var others: [BoardRow] { friends.filter { !$0.isYou } }
+
+    private var shareLabel: String {
+        let chosen = others.filter { picked.contains($0.id) }
+        switch chosen.count {
+        case 0: return "Share"
+        case 1: return "Send to \(Self.firstName(chosen[0].name))"
+        default: return "Send to \(chosen.count) friends"
+        }
     }
 
     public var body: some View {
@@ -152,11 +49,14 @@ public struct ChallengeScreen: View {
             }
             card
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if !others.isEmpty { sendTo }
             VStack(spacing: PoseyTheme.unit) {
                 Button(action: onShare) {
-                    Label("Share", systemImage: "square.and.arrow.up")
+                    Label(shareLabel, systemImage: picked.isEmpty ? "square.and.arrow.up" : "paperplane.fill")
+                        .contentTransition(.opacity)
                 }
                 .buttonStyle(PoseyButtonStyle(.primary))
+                .animation(.easeOut(duration: PoseyTheme.quick), value: shareLabel)
                 Button("See the board", action: onBoard)
                     .buttonStyle(PoseyButtonStyle(.secondary))
             }
@@ -168,6 +68,61 @@ public struct ChallengeScreen: View {
             guard let videoURL else { frame = nil; return }
             frame = await VideoThumbs.shared.lastFrame(videoURL)
         }
+    }
+
+    private var sendTo: some View {
+        VStack(alignment: .leading, spacing: PoseyTheme.unit) {
+            Text("Send to")
+                .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: .semibold))
+                .foregroundStyle(PoseyTheme.inkMuted)
+            ScrollView(.horizontal) {
+                HStack(spacing: PoseyTheme.unit * 2) {
+                    ForEach(others) { friend in
+                        friendButton(friend)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func friendButton(_ friend: BoardRow) -> some View {
+        let on = picked.contains(friend.id)
+        let size = PoseyTheme.buttonHeight
+        return Button {
+            if let i = picked.firstIndex(of: friend.id) { picked.remove(at: i) } else { picked.append(friend.id) }
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            VStack(spacing: 6) {
+                Avatar(name: friend.name, imageName: friend.imageName, size: size)
+                    .padding(4)
+                    .overlay(Circle().strokeBorder(PoseyTheme.accent, lineWidth: on ? 2.5 : 0))
+                    .overlay(alignment: .bottomTrailing) {
+                        if on {
+                            Image(systemName: "checkmark")
+                                .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize - 2, weight: .heavy))
+                                .foregroundStyle(PoseyTheme.onAccent)
+                                .frame(width: 22, height: 22)
+                                .background(Circle().fill(PoseyTheme.accent))
+                                .overlay(Circle().strokeBorder(PoseyTheme.ground, lineWidth: 2))
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                Text(Self.firstName(friend.name))
+                    .font(PoseyTheme.bodyFont(size: PoseyTheme.labelSize, weight: on ? .semibold : .regular))
+                    .foregroundStyle(on ? PoseyTheme.ink : PoseyTheme.inkMuted)
+                    .lineLimit(1)
+            }
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: on)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(friend.name)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private static func firstName(_ name: String) -> String {
+        String(name.split(separator: " ").first ?? Substring(name))
     }
 
     private var card: some View {
@@ -220,29 +175,27 @@ public struct ChallengeScreen: View {
 
 // MARK: - Board
 
-/// The friends board for this dance, highest first: rank, name, score. Your row is filled and named "You".
+/// The friends board for this dance, highest first: rank, photo, name, score. Your row is filled and named "You".
+/// On appear the rows rise in one after another and your row pulses once.
 public struct BoardScreen: View {
     public var rows: [BoardRow]
     public var onAgain: () -> Void
     public var onDone: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+    @State private var pulse = false
+
     public init(rows: [BoardRow], onAgain: @escaping () -> Void, onDone: @escaping () -> Void) {
         self.rows = rows; self.onAgain = onAgain; self.onDone = onDone
     }
 
-    private var ranked: [(rank: Int, row: BoardRow)] {
-        rows.sorted { $0.score > $1.score }.enumerated().map { (rank: $0.offset + 1, row: $0.element) }
-    }
-
-    private var heading: String {
-        guard let you = ranked.first(where: { $0.row.isYou }) else { return "The board" }
-        return you.rank == 1 ? "You're top" : "You're \(Self.ordinal(you.rank))"
-    }
+    private var ranked: [(rank: Int, row: BoardRow)] { Ranking.ranked(rows) }
 
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: PoseyTheme.unit * 3) {
-                Text(heading)
+                Text(Ranking.heading(rows))
                     .font(PoseyTheme.bodyFont(size: PoseyTheme.titleSize, weight: .bold))
                     .foregroundStyle(PoseyTheme.ink)
                     .lineLimit(1)
@@ -250,8 +203,22 @@ public struct BoardScreen: View {
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, PoseyTheme.unit * 3)
                 VStack(spacing: PoseyTheme.unit) {
-                    ForEach(ranked, id: \.row.id) { entry in
-                        row(entry.rank, entry.row)
+                    ForEach(Array(ranked.enumerated()), id: \.element.row.id) { i, entry in
+                        BoardRowView(rank: entry.rank, row: entry.row, avatarSize: PoseyTheme.boardRowHeight - PoseyTheme.unit * 2)
+                            .overlay {
+                                if entry.row.isYou {
+                                    RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
+                                        .strokeBorder(PoseyTheme.accent, lineWidth: 2)
+                                        .opacity(pulse ? 1 : 0)
+                                }
+                            }
+                            .scaleEffect(entry.row.isYou && pulse && !reduceMotion ? 1.03 : 1)
+                            .opacity(shown ? 1 : 0)
+                            .offset(y: shown || reduceMotion ? 0 : PoseyTheme.unit * 3)
+                            .animation(reduceMotion
+                                       ? .easeOut(duration: PoseyTheme.standard)
+                                       : .spring(response: 0.42, dampingFraction: 0.8).delay(Double(i) * 0.04),
+                                       value: shown)
                     }
                 }
             }
@@ -269,15 +236,33 @@ public struct BoardScreen: View {
             .background(PoseyTheme.ground)
         }
         .background(PoseyTheme.ground.ignoresSafeArea())
+        .task {
+            shown = true
+            let youIndex = Double(ranked.firstIndex { $0.row.isYou } ?? 0)
+            try? await Task.sleep(for: .seconds(0.35 + youIndex * 0.04))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: PoseyTheme.quick)) { pulse = true }
+            try? await Task.sleep(for: .seconds(PoseyTheme.standard))
+            withAnimation(.easeOut(duration: PoseyTheme.standard * 2)) { pulse = false }
+        }
     }
+}
 
-    private func row(_ rank: Int, _ row: BoardRow) -> some View {
-        HStack(spacing: PoseyTheme.unit * 2) {
+/// One board row: rank, photo, name, score in fixed-width digits; your row filled with `boardYouFill`.
+struct BoardRowView: View {
+    var rank: Int
+    var row: BoardRow
+    var avatarSize: CGFloat
+
+    var body: some View {
+        HStack(spacing: PoseyTheme.unit * 1.5) {
             Text("\(rank)")
                 .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(PoseyTheme.inkMuted)
-                .frame(minWidth: PoseyTheme.unit * 3, alignment: .leading)
+                .foregroundStyle(row.isYou ? PoseyTheme.ink : PoseyTheme.inkMuted)
+                .frame(minWidth: PoseyTheme.unit * 2.5, alignment: .leading)
+                .contentTransition(.numericText(value: Double(rank)))
+            Avatar(name: row.name, imageName: row.imageName, isYou: row.isYou, size: avatarSize)
             Text(row.isYou ? "You" : row.name)
                 .font(PoseyTheme.bodyFont(size: PoseyTheme.bodySize, weight: row.isYou ? .bold : .regular))
                 .foregroundStyle(PoseyTheme.ink)
@@ -290,28 +275,40 @@ public struct BoardScreen: View {
                 .foregroundStyle(PoseyTheme.ink)
                 .lineLimit(1)
         }
-        .padding(.horizontal, PoseyTheme.unit * 2)
-        .frame(minHeight: PoseyTheme.boardRowHeight)
+        .padding(.horizontal, PoseyTheme.unit * 1.5)
+        .frame(height: PoseyTheme.boardRowHeight)
         .background(RoundedRectangle(cornerRadius: PoseyTheme.radiusSmall, style: .continuous)
             .fill(row.isYou ? PoseyTheme.boardYouFill : PoseyTheme.card))
         .accessibilityElement(children: .combine)
     }
+}
 
-    private static func ordinal(_ n: Int) -> String {
+enum Ranking {
+    static func ranked(_ rows: [BoardRow]) -> [(rank: Int, row: BoardRow)] {
+        // Ties: you go first, so a draw counts as a win.
+        rows.sorted { $0.score != $1.score ? $0.score > $1.score : ($0.isYou && !$1.isYou) }
+            .enumerated().map { (rank: $0.offset + 1, row: $0.element) }
+    }
+
+    static func heading(_ rows: [BoardRow]) -> String {
+        guard let you = ranked(rows).first(where: { $0.row.isYou }) else { return "The board" }
+        return heading(rank: you.rank)
+    }
+
+    static func heading(rank: Int) -> String {
+        rank <= 1 ? "You're top" : "You're \(ordinal(rank))"
+    }
+
+    static func ordinal(_ n: Int) -> String {
         let f = NumberFormatter()
         f.numberStyle = .ordinal
         return f.string(from: NSNumber(value: n)) ?? "\(n)"
     }
 }
 
-#Preview("Results") {
-    ResultsScreen(summary: PoseySamples.summary, bestPose: PoseySamples.poses[3], worstPose: PoseySamples.waistUpPoses[7],
-                  onChallenge: {}, onAgain: {}, onPickAnother: {})
-}
-
 #Preview("Challenge") {
     ChallengeScreen(score: PoseySamples.summary.total, code: "K7Q2", pose: PoseySamples.poses[3], videoURL: nil,
-                    onShare: {}, onBoard: {}, onDone: {})
+                    friends: PoseySamples.board, onShare: {}, onBoard: {}, onDone: {})
 }
 
 #Preview("Board") {

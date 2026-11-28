@@ -42,12 +42,13 @@ public enum PoseySamples {
                             longestCombo: longest, bestMove: best, worstMove: worst, events: events)
     }()
 
+    /// Friends' photos are app-bundle images "friend-1" to "friend-4". With the sample summary (7,950) you come 2nd.
     public static let board: [BoardRow] = [
-        BoardRow(id: "maya", name: "Maya", score: summary.total + 720, isYou: false),
+        BoardRow(id: "maya", name: "Maya", score: 12_860, isYou: false, imageName: "friend-1"),
+        BoardRow(id: "sadie", name: "Sadie", score: 7_420, isYou: false, imageName: "friend-2"),
         BoardRow(id: "you", name: "You", score: summary.total, isYou: true),
-        BoardRow(id: "jonah", name: "Jonah", score: summary.total - 460, isYou: false),
-        BoardRow(id: "priya", name: "Priya", score: summary.total - 2110, isYou: false),
-        BoardRow(id: "leo", name: "Leo", score: summary.total - 3540, isYou: false),
+        BoardRow(id: "lena", name: "Lena", score: 6_150, isYou: false, imageName: "friend-3"),
+        BoardRow(id: "ana", name: "Ana", score: 4_380, isYou: false, imageName: "friend-4"),
     ]
 
     /// A pose between two others, for animating samples.
