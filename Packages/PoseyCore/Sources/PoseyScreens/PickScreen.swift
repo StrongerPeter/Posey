@@ -72,7 +72,12 @@ public struct PickScreen: View {
                     .modifier(Entrance(shown: appeared, order: 0, rise: PoseyTheme.unit * 4, scale: 0.94))
                     .zIndex(1)
 
-                    band
+                    // The band is far wider than the screen. Give it a screen-wide slot and draw it over that, so its
+                    // width never takes part in the column's layout (which pushed everything else off screen).
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: PoseyTheme.unit * 8.5)
+                        .overlay { band }
                         .padding(.top, PoseyTheme.unit * 2.5)
                         .zIndex(2)
                 }
